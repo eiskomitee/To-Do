@@ -204,13 +204,16 @@ nav button.on .i{filter:none;opacity:1}
 <div id="login" class="wrap login hidden">
   <div class="logo">🌱</div>
   <h1>Spross</h1>
-  <p class="muted" style="text-align:center;margin-bottom:24px">Gleiches Konto wie bei Anker</p>
+  <p class="muted" style="text-align:center;margin-bottom:24px" id="li-sub">Melde dich an</p>
   <div class="card">
+    <div class="field reg hidden"><label>Dein Name</label><input type="text" id="li-name" autocomplete="given-name" placeholder="Vorname"></div>
     <div class="field"><label>E-Mail</label><input type="email" id="li-email" autocomplete="username"></div>
-    <div class="field"><label>Passwort</label><input type="password" id="li-pw" autocomplete="current-password"></div>
+    <div class="field"><label>Passwort</label><input type="password" id="li-pw" autocomplete="current-password" placeholder=""></div>
+    <div class="field reg hidden"><label>Einladungscode (vom Partner)</label><input type="text" id="li-code" autocomplete="off" placeholder="z. B. FA911C" style="text-transform:uppercase;letter-spacing:.15em"></div>
     <button class="btn block" id="li-btn">Anmelden</button>
     <p id="li-err" class="small" style="color:var(--berry);margin-top:10px;text-align:center"></p>
   </div>
+  <button class="muted" id="li-toggle" style="margin-top:6px;font-weight:800;text-decoration:underline">Neu hier? Konto erstellen</button>
 </div>
 
 <!-- APP -->
@@ -298,6 +301,18 @@ nav button.on .i{filter:none;opacity:1}
       <button class="btn ghost block" id="m-name-save">Speichern</button>
       <p class="small muted" style="margin-top:12px" id="m-members"></p>
     </div>
+    <div class="sec-title">Gemeinsam wachsen</div>
+    <div class="card">
+      <p class="small" style="font-weight:700;margin-bottom:8px">Euer Einladungscode</p>
+      <div style="display:flex;gap:10px;align-items:center">
+        <span id="m-code" class="serif" style="font-size:1.8rem;letter-spacing:.18em;flex:1"></span>
+        <button class="btn" id="m-share">Teilen</button>
+      </div>
+      <p class="small muted" style="margin-top:10px">Wer mitmachen will, öffnet die App, tippt auf „Konto erstellen“ und gibt diesen Code ein. Dann teilt ihr Pflanze, Knöpfe, Aufgaben und Erinnerungen.</p>
+      <details style="margin-top:12px"><summary class="small" style="font-weight:800;cursor:pointer">Ich habe selbst einen Code bekommen</summary>
+        <div style="display:flex;gap:8px;margin-top:10px"><input type="text" id="m-join-code" placeholder="Code" style="flex:1;border:2px solid var(--line);background:var(--card);border-radius:12px;padding:10px 12px;font-weight:700;text-transform:uppercase;letter-spacing:.15em"><button class="btn" id="m-join">Beitreten</button></div>
+      </details>
+    </div>
     <div class="sec-title">Konto</div>
     <div class="card">
       <p class="small muted" id="m-email" style="margin-bottom:10px"></p>
@@ -328,7 +343,7 @@ const SUPABASE_KEY = 'sb_publishable_dJAiYEcRWJbt0DQiaznLIQ_b7tTECNh';
 const FN_URL = SUPABASE_URL + '/functions/v1/spross-push';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 
-let USER = null, HH = null, items = [], logs = [], members = [];
+let USER = null, HH = null, HOUSE = null, items = [], logs = [], members = [];
 let planKind = 'projekt';
 
 /* ---------- Helfer ---------- */
@@ -500,13 +515,14 @@ async function flushOutbox() {
 }
 
 async function loadAll() {
-  const [it, lg, mb] = await Promise.all([
+  const [it, lg, mb, hs] = await Promise.all([
     sb.from('spross_items').select('*').order('sort').order('created_at'),
     sb.from('spross_logs').select('*').order('logged_at', { ascending: false }).limit(5000),
-    sb.from('spross_members').select('*')
+    sb.from('spross_members').select('*'),
+    sb.from('spross_households').select('*').eq('id', HH).maybeSingle()
   ]);
   if (it.error || lg.error) { toast('Konnte nicht laden – bist du online?'); return; }
-  items = it.data; logs = lg.data; members = mb.data || [];
+  items = it.data; logs = lg.data; members = (mb.data || []).filter((m) => m.household_id === HH); if (hs?.data) HOUSE = hs.data;
   // noch nicht gesendete Einträge mit einblenden
   for (const op of outbox.all()) {
     if (op.t === 'del') logs = logs.filter((l) => l.id !== op.id);
@@ -683,7 +699,7 @@ function renderHeute() {
   // Log
   const multi = members.length > 1;
   $('h-log').innerHTML = tl.length ? tl.map((l) => {
-    const who = multi ? (members.find((m) => m.user_id === l.user_id)?.display_name || '').slice(0, 1) : '';
+    const who = multi ? (members.find((m) => m.user_id === l.user_id)?.display_name || '') : '';
     const sub = [hhmm(l.logged_at), l.minutes ? fmtMin(l.minutes) : '', ({ aufgabe: 'Aufgabe erledigt', ernte: 'Projekt geerntet', schritt: 'Schritt' })[l.kind] || '', who ? 'von ' + who : ''].filter(Boolean).join(' · ');
     return `<div class="row"><span class="e">${l.emoji || (l.kind === 'frei' ? '✔️' : '✓')}</span><div class="main"><b>${esc(l.title)}</b><small>${sub}</small></div><span class="pts">+${l.points}</span><button class="icon-btn" onclick="deleteLog('${l.id}')" aria-label="Löschen">✕</button></div>`;
   }).join('') : '<div class="empty">Noch nichts eingetragen. Jede Kleinigkeit zählt 🌱</div>';
@@ -936,6 +952,7 @@ async function renderMehr() {
   if (document.activeElement !== $('m-name')) $('m-name').value = me?.display_name || '';
   $('m-members').textContent = members.length > 1 ? 'Im Haushalt: ' + members.map((m) => m.display_name || '?').join(', ') : 'Später kann hier jemand dazukommen, dann wächst die Pflanze gemeinsam.';
   $('m-email').textContent = 'Angemeldet als ' + USER.email;
+  $('m-code').textContent = HOUSE?.invite_code || '…';
   $('m-push-test').classList.add('hidden');
   const st = await Promise.race([pushState(), new Promise((r) => setTimeout(() => r('off'), 3000))]);
   $('m-push-status').textContent = { on: '🔔 Benachrichtigungen sind an', off: '🔕 Benachrichtigungen sind aus', denied: '🚫 Im Browser blockiert. Erlaube sie in den Website-Einstellungen von Chrome.', unsupported: 'Dieser Browser unterstützt keine Push-Nachrichten.' }[st];
@@ -943,6 +960,21 @@ async function renderMehr() {
   $('m-push-test').classList.toggle('hidden', st !== 'on');
 }
 $('m-push-btn').onclick = enablePush;
+$('m-share').onclick = async () => {
+  const code = HOUSE?.invite_code; if (!code) return;
+  const url = location.origin + location.pathname + '?code=' + code;
+  const text = `Mach mit bei Spross 🌱 Unsere gemeinsame Pflanze wächst mit allem, was wir erledigen.\n\n1. Öffne ${url}\n2. „Konto erstellen“ – der Code ${code} ist schon eingetragen\n3. Danach ⋮ → „App installieren“`;
+  if (navigator.share) { try { await navigator.share({ title: 'Spross', text }); } catch {} }
+  else { await navigator.clipboard?.writeText(text); toast('Einladung kopiert'); }
+};
+$('m-join').onclick = async () => {
+  const code = $('m-join-code').value.trim().toUpperCase(); if (!code) return;
+  if (code === HOUSE?.invite_code) return toast('Das ist euer eigener Code 😉');
+  if (!confirm('Dem Haushalt beitreten? Deine bisherigen Einträge kommen mit.')) return;
+  const { data, error } = await sb.rpc('spross_join_household', { p_code: code, p_name: $('m-name').value.trim() || null });
+  if (error) return toast('Code nicht gefunden');
+  HH = data; await loadAll(); renderAll(); renderMehr(); toast('🌱 Ihr wachst jetzt gemeinsam!');
+};
 $('m-push-test').onclick = testPush;
 $('m-name-save').onclick = async () => {
   const name = $('m-name').value.trim();
@@ -983,6 +1015,15 @@ async function boot() {
   const { data: hid, error } = await sb.rpc('spross_ensure_household');
   if (error) { toast('Verbindung klappt gerade nicht'); console.error(error); return; }
   HH = hid;
+  const pending = localStorage.getItem('spross_join');
+  if (pending) {
+    const j = await sb.rpc('spross_join_household', { p_code: pending, p_name: localStorage.getItem('spross_name') || null });
+    localStorage.removeItem('spross_join');
+    if (j.error) toast('Einladungscode passt nicht – du kannst ihn unter „Mehr“ nochmal eingeben', null, null, 6000);
+    else { HH = j.data; toast('🌱 Ihr wachst jetzt gemeinsam!'); }
+  }
+  const nm = localStorage.getItem('spross_name');
+  if (nm) { await sb.from('spross_members').update({ display_name: nm }).eq('user_id', USER.id).is('display_name', null); localStorage.removeItem('spross_name'); }
   await flushOutbox();
   await loadAll();
   renderAll();
@@ -991,11 +1032,35 @@ async function boot() {
   // Push-Abo still auffrischen, falls schon erlaubt
   if (window.Notification?.permission === 'granted') pushState().then((s) => { if (s === 'off') enablePush(); });
 }
+let regMode = false;
+function setReg(on) {
+  regMode = on;
+  document.querySelectorAll('.reg').forEach((e) => e.classList.toggle('hidden', !on));
+  $('li-btn').textContent = on ? 'Konto erstellen' : 'Anmelden';
+  $('li-toggle').textContent = on ? 'Ich habe schon ein Konto' : 'Neu hier? Konto erstellen';
+  $('li-sub').textContent = on ? 'Mindestens 6 Zeichen fürs Passwort' : 'Melde dich an';
+  $('li-pw').autocomplete = on ? 'new-password' : 'current-password';
+  $('li-err').textContent = '';
+}
+$('li-toggle').onclick = () => setReg(!regMode);
+if (new URLSearchParams(location.search).get('code')) { setReg(true); $('li-code').value = new URLSearchParams(location.search).get('code'); }
 $('li-btn').onclick = async () => {
   $('li-err').textContent = '';
-  const { data, error } = await sb.auth.signInWithPassword({ email: $('li-email').value.trim(), password: $('li-pw').value });
-  if (error) { $('li-err').textContent = 'Anmeldung fehlgeschlagen – stimmen E-Mail und Passwort?'; return; }
-  USER = data.user; boot();
+  const email = $('li-email').value.trim(), password = $('li-pw').value;
+  if (!regMode) {
+    const { data, error } = await sb.auth.signInWithPassword({ email, password });
+    if (error) { $('li-err').textContent = /confirm/i.test(error.message) ? 'Bitte erst den Link in der Bestätigungs-Mail antippen.' : 'Anmeldung fehlgeschlagen – stimmen E-Mail und Passwort?'; return; }
+    USER = data.user; boot(); return;
+  }
+  const name = $('li-name').value.trim(), code = $('li-code').value.trim().toUpperCase();
+  if (!name) return $('li-err').textContent = 'Wie heißt du?';
+  if (password.length < 6) return $('li-err').textContent = 'Das Passwort braucht mindestens 6 Zeichen.';
+  if (code) localStorage.setItem('spross_join', code);
+  localStorage.setItem('spross_name', name);
+  const { data, error } = await sb.auth.signUp({ email, password, options: { emailRedirectTo: location.origin + location.pathname, data: { name } } });
+  if (error) { $('li-err').textContent = /registered|exists/i.test(error.message) ? 'Mit dieser E-Mail gibt es schon ein Konto – melde dich an.' : 'Hat nicht geklappt: ' + error.message; return; }
+  if (data.session) { USER = data.user; boot(); }
+  else { setReg(false); $('li-sub').textContent = '📧 Fast geschafft! Tipp auf den Link in der Mail, dann hier anmelden.'; }
 };
 document.addEventListener('visibilitychange', async () => { if (!document.hidden && USER && HH) { await flushOutbox(); await loadAll(); renderAll(); } });
 window.addEventListener('online', flushOutbox);
