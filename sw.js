@@ -1,6 +1,7 @@
 // Spross Service Worker: App-Hülle offline + Push-Erinnerungen
 // Speichert nie Supabase-Daten, nur die Dateien der App selbst.
-const CACHE = 'spross-shell-v1';
+const CACHE = 'spross-shell-v2';
+const FN_URL = 'https://ecxnoyrnsozvfbbgzhuu.supabase.co/functions/v1/spross-push';
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
@@ -54,5 +55,21 @@ self.addEventListener('notificationclick', (e) => {
       return;
     }
     return self.clients.openWindow(url);
+  })());
+});
+
+// Browser erneuert das Push-Abo von sich aus: neues Abo holen und dem Server melden
+function b64ToU8(b64) { const p = '='.repeat((4 - b64.length % 4) % 4); const s = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...s].map((c) => c.charCodeAt(0))); }
+self.addEventListener('pushsubscriptionchange', (e) => {
+  e.waitUntil((async () => {
+    try {
+      const old = e.oldSubscription && e.oldSubscription.endpoint;
+      let sub = e.newSubscription;
+      if (!sub) {
+        const { publicKey } = await (await fetch(FN_URL + '?action=key')).json();
+        sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(publicKey) });
+      }
+      if (old) await fetch(FN_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'resub', old, sub: sub.toJSON() }) });
+    } catch (err) { /* die App holt das beim nächsten Öffnen nach */ }
   })());
 });

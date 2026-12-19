@@ -294,6 +294,7 @@ nav button.on .i{filter:none;opacity:1}
       <p id="m-push-status" style="font-weight:700;margin-bottom:12px"></p>
       <button class="btn block" id="m-push-btn">Benachrichtigungen aktivieren</button>
       <button class="btn ghost block" id="m-push-test" style="margin-top:8px">Testnachricht schicken</button>
+      <p class="small muted" id="m-push-diag" style="margin-top:8px"></p>
       <p class="small muted" style="margin-top:10px">Die Erinnerungen verschickt jetzt der Server alle 5 Minuten. Sie kommen also auch an, wenn die App zu ist.</p>
     </div>
     <div class="sec-title">Du</div>
@@ -921,33 +922,57 @@ function renderEditor(isNew) {
 /* ---------- Push ---------- */
 function isStandalone() { return matchMedia('(display-mode: standalone)').matches || navigator.standalone; }
 function b64ToU8(b64) { const p = '='.repeat((4 - b64.length % 4) % 4); const s = atob((b64 + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...s].map((c) => c.charCodeAt(0))); }
+const swReady = (ms = 10000) => Promise.race([navigator.serviceWorker.ready, new Promise((r) => setTimeout(() => r(null), ms))]);
+function keyOf(sub) {
+  const k = sub.options && sub.options.applicationServerKey; if (!k) return null;
+  return btoa(String.fromCharCode(...new Uint8Array(k))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function noteServer(kind, detail) { sb.functions.invoke('spross-push', { body: { action: 'note', kind, detail: String(detail || '') } }).catch(() => {}); }
 async function pushState() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return 'unsupported';
   if (Notification.permission === 'denied') return 'denied';
-  const reg = await navigator.serviceWorker.ready;
-  const sub = await reg.pushManager.getSubscription();
-  return sub && Notification.permission === 'granted' ? 'on' : 'off';
+  if (Notification.permission !== 'granted') return 'off';
+  const reg = await swReady(); if (!reg) return 'unknown';
+  return (await reg.pushManager.getSubscription()) ? 'on' : 'lost';
+}
+/* Hält das Push-Abo am Leben: Fehlt es oder hat es sich geändert, wird es
+   still neu angelegt und dem Server gemeldet. Läuft bei jedem App-Start und
+   wenn die App wieder in den Vordergrund kommt. */
+let syncing = null, lastSync = 0;
+function syncPush(force) {
+  if (!USER || !('PushManager' in window) || window.Notification?.permission !== 'granted') return Promise.resolve('off');
+  if (syncing) return syncing;
+  if (!force && Date.now() - lastSync < 10 * 60e3) return Promise.resolve('on');
+  syncing = (async () => {
+    try {
+      const reg = await swReady(); if (!reg) return 'unknown';
+      const { publicKey } = await (await fetch(FN_URL + '?action=key')).json();
+      let sub = await reg.pushManager.getSubscription(), why = '';
+      if (sub && keyOf(sub) && keyOf(sub) !== publicKey) { await sub.unsubscribe(); sub = null; why = 'falscher Schlüssel'; }
+      if (!sub) { sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(publicKey) }); why = why || 'Abo fehlte im Browser'; }
+      const { error } = await sb.from('spross_push_subs').upsert({ endpoint: sub.endpoint, sub: sub.toJSON(), user_id: USER.id, last_seen_at: new Date().toISOString(), user_agent: navigator.userAgent.slice(0, 200) }, { onConflict: 'endpoint' });
+      if (error) throw error;
+      const prev = localStorage.getItem('spross_ep');
+      if (prev && prev !== sub.endpoint) noteServer('abo-gewechselt', why || 'neuer Endpoint');
+      localStorage.setItem('spross_ep', sub.endpoint);
+      lastSync = Date.now();
+      return 'on';
+    } catch (e) { console.error(e); noteServer('sync-fehler', e.message || e); return 'error'; }
+    finally { syncing = null; }
+  })();
+  return syncing;
 }
 async function enablePush() {
-  try {
-    if (!('serviceWorker' in navigator) || !('PushManager' in window)) return toast('Dieser Browser kann keine Push-Nachrichten');
-    const perm = await Notification.requestPermission();
-    if (perm !== 'granted') return toast('Benachrichtigungen wurden nicht erlaubt');
-    const reg = await navigator.serviceWorker.ready;
-    const { publicKey } = await (await fetch(FN_URL + '?action=key')).json();
-    let sub = await reg.pushManager.getSubscription();
-    if (sub && sub.options?.applicationServerKey) {
-      const cur = btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-      if (cur !== publicKey) { await sub.unsubscribe(); sub = null; }
-    }
-    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(publicKey) });
-    const { error } = await sb.from('spross_push_subs').upsert({ endpoint: sub.endpoint, sub: sub.toJSON(), user_id: USER.id }, { onConflict: 'endpoint' });
-    if (error) throw error;
-    toast('🔔 Benachrichtigungen sind an');
-  } catch (e) { console.error(e); toast('Aktivieren hat nicht geklappt: ' + (e.message || e)); }
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return toast('Dieser Browser kann keine Push-Nachrichten');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') return toast('Benachrichtigungen wurden nicht erlaubt');
+  try { await navigator.storage?.persist?.(); } catch {}
+  const st = await syncPush(true);
+  toast(st === 'on' ? '🔔 Benachrichtigungen sind an' : 'Aktivieren hat nicht geklappt – versuch es gleich nochmal');
   renderMehr();
 }
 async function testPush() {
+  await syncPush(true);
   const { data, error } = await sb.functions.invoke('spross-push', { body: { action: 'test' } });
   if (error) return toast('Test fehlgeschlagen');
   toast(data.sent ? '📨 Unterwegs – kommt gleich an' : 'Kein Gerät angemeldet – erst aktivieren');
@@ -959,11 +984,27 @@ async function renderMehr() {
   $('m-members').textContent = members.length > 1 ? 'Im Haushalt: ' + members.map((m) => m.display_name || '?').join(', ') : 'Später kann hier jemand dazukommen, dann wächst die Pflanze gemeinsam.';
   $('m-email').textContent = 'Angemeldet als ' + USER.email;
   $('m-code').textContent = HOUSE?.invite_code || '…';
+  $('m-push-status').textContent = '⏳ Prüfe Verbindung…';
   $('m-push-test').classList.add('hidden');
-  const st = await Promise.race([pushState(), new Promise((r) => setTimeout(() => r('off'), 3000))]);
-  $('m-push-status').textContent = { on: '🔔 Benachrichtigungen sind an', off: '🔕 Benachrichtigungen sind aus', denied: '🚫 Im Browser blockiert. Erlaube sie in den Website-Einstellungen von Chrome.', unsupported: 'Dieser Browser unterstützt keine Push-Nachrichten.' }[st];
+  let st = await pushState();
+  if (st === 'lost' || st === 'on') st = await syncPush(true);
+  $('m-push-status').textContent = {
+    on: '🔔 Benachrichtigungen sind an',
+    off: '🔕 Benachrichtigungen sind aus',
+    denied: '🚫 Im Browser blockiert. Erlaube sie in den Website-Einstellungen von Chrome.',
+    unsupported: 'Dieser Browser unterstützt keine Push-Nachrichten.',
+    unknown: '⏳ App startet noch – öffne diese Seite gleich nochmal.',
+    error: '⚠️ Verbindung zum Server klappt gerade nicht – gleich nochmal versuchen.'
+  }[st] || '🔕 Benachrichtigungen sind aus';
   $('m-push-btn').textContent = st === 'on' ? 'Neu verbinden' : 'Benachrichtigungen aktivieren';
   $('m-push-test').classList.toggle('hidden', st !== 'on');
+  // Kleine Diagnose: wann hat der Server dieses Gerät zuletzt erreicht?
+  const ep = localStorage.getItem('spross_ep');
+  if (st === 'on' && ep) {
+    const { data } = await sb.from('spross_push_subs').select('created_at, last_ok_at').eq('endpoint', ep).maybeSingle();
+    const f = (d) => new Date(d).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    $('m-push-diag').textContent = data ? `Gerät verbunden seit ${f(data.created_at)}` + (data.last_ok_at ? ` · letzte Nachricht zugestellt ${f(data.last_ok_at)}` : ' · noch keine Nachricht zugestellt') : '';
+  } else $('m-push-diag').textContent = '';
 }
 $('m-push-btn').onclick = enablePush;
 $('m-share').onclick = async () => {
@@ -1036,7 +1077,7 @@ async function boot() {
   const q = new URLSearchParams(location.search);
   if (q.get('item')) { handleNotif(q.get('item'), q.get('act')); history.replaceState(null, '', location.pathname); }
   // Push-Abo still auffrischen, falls schon erlaubt
-  if (window.Notification?.permission === 'granted') pushState().then((s) => { if (s === 'off') enablePush(); });
+  syncPush(true);
 }
 let regMode = false;
 function setReg(on) {
@@ -1068,7 +1109,7 @@ $('li-btn').onclick = async () => {
   if (data.session) { USER = data.user; boot(); }
   else { setReg(false); $('li-sub').textContent = '📧 Fast geschafft! Tipp auf den Link in der Mail, dann hier anmelden.'; }
 };
-document.addEventListener('visibilitychange', async () => { if (!document.hidden && USER && HH) { await flushOutbox(); await loadAll(); renderAll(); } });
+document.addEventListener('visibilitychange', async () => { if (!document.hidden && USER && HH) { syncPush(); await flushOutbox(); await loadAll(); renderAll(); } });
 window.addEventListener('online', flushOutbox);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
