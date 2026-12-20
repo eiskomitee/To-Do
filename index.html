@@ -180,7 +180,7 @@ nav button.on .i{filter:none;opacity:1}
 .mins button.on{border-color:var(--green);background:var(--green-l);color:var(--green-d)}
 
 /* Toast */
-.toast{position:fixed;left:50%;width:max-content;bottom:calc(96px + env(safe-area-inset-bottom));transform:translate(-50%,30px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:14px;font-weight:700;z-index:60;opacity:0;transition:.25s;display:flex;gap:14px;align-items:center;max-width:92vw;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.toast{position:fixed;left:50%;width:max-content;top:calc(12px + env(safe-area-inset-top));transform:translate(-50%,-30px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:14px;font-weight:700;z-index:60;opacity:0;transition:.25s;display:flex;gap:14px;align-items:center;max-width:92vw;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 .toast.show{opacity:1;transform:translate(-50%,0)}
 .toast button{color:var(--sun);font-weight:900}
 .celebrate{position:fixed;inset:0;z-index:70;display:grid;place-items:center;background:rgba(20,25,15,.55);opacity:0;transition:.3s;pointer-events:none}
@@ -686,7 +686,7 @@ function renderHeute() {
   const sugg = Object.values(freq).filter((x) => x.n >= 2).sort((a, b) => b.n - a.n).slice(0, 3);
   let html = routines.map(({ i }) => {
     const n = tl.filter((l) => l.item_id === i.id).length;
-    return `<button class="qbtn ${n ? 'done-today' : ''}" onclick="logRoutineId('${i.id}')" oncontextmenu="event.preventDefault();openItem('${i.id}')">${n ? `<span class="n">${n}</span>` : ''}${i.private ? '<span class="lock">🔒</span>' : ''}<span class="e">${i.emoji || '✔️'}</span><span class="t">${esc(i.title)}</span></button>`;
+    return `<button class="qbtn ${n ? 'done-today' : ''}" onclick="logRoutineId('${i.id}')" oncontextmenu="event.preventDefault();openQuickRemind('${i.id}')">${n ? `<span class="n">${n}</span>` : ''}${i.private ? '<span class="lock">🔒</span>' : ''}<span class="e">${i.emoji || '✔️'}</span><span class="t">${esc(i.title)}</span></button>`;
   }).join('');
   html += sugg.map((s) => `<button class="qbtn sugg" onclick="makeRoutineFrom('${esc(s.t).replace(/'/g, '&#39;')}')"><span class="e">📌</span><span class="t">${esc(s.t)}</span><small class="muted" style="font-size:.7rem;font-weight:700">als Knopf merken?</small></button>`).join('');
   if (!routines.length && !sugg.length) html = `<div class="empty" style="grid-column:1/-1">Noch keine Knöpfe. Trag unten einfach ein, was du gemacht hast, oder leg mit „+ Knopf“ deine Alltags-Sachen an.</div>`;
@@ -730,7 +730,7 @@ function renderPlan() {
   $('plan-hint').textContent = {
     projekt: 'Läuft über Wochen. Jede Minute, die du dran arbeitest, lässt die Frucht an deiner Pflanze reifen.',
     aufgabe: 'Einmalige Sachen, die ein paar Stunden dauern. Mit Schritten zum Abhaken, wenn du willst.',
-    routine: 'Kleine Alltagssachen. Sie erscheinen als Schnellknöpfe unter „Heute“.'
+    routine: 'Kleine Alltagssachen. Sie erscheinen als Schnellknöpfe unter „Heute“. Mit ⏰ (oder lange auf den Knopf drücken) erinnerst du dich schnell nochmal dran.'
   }[planKind];
   const act = items.filter((i) => i.kind === planKind && i.status === 'aktiv');
   const done = items.filter((i) => i.kind === planKind && i.status === 'fertig').sort((a, b) => new Date(b.done_at) - new Date(a.done_at));
@@ -749,7 +749,7 @@ function renderPlan() {
       return `<div class="pcard"><div class="head"><button class="check" onclick="completeAufgabeId('${a.id}')"></button><span class="e" onclick="openItem('${a.id}')">${a.emoji || '📌'}</span><div class="main" onclick="openItem('${a.id}')"><b>${esc(a.title)}${a.private ? ' 🔒' : ''}</b><div class="meta">${[steps.length ? `${sd}/${steps.length} Schritte` : '', describeRemind(a)].filter(Boolean).join(' · ') || 'tippen für Details'}</div></div></div>${steps.length ? `<div class="bar"><i style="width:${sd / steps.length * 100}%"></i></div>` : ''}</div>`;
     }).join('');
   } else {
-    html = act.length ? `<div class="card" style="padding:4px 14px">${act.map((r) => `<div class="row" onclick="openItem('${r.id}')"><span class="e">${r.emoji || '✔️'}</span><div class="main"><b>${esc(r.title)}${r.private ? ' 🔒' : ''}</b><small>${[usage(r) + '× in 30 Tagen', describeRemind(r)].filter(Boolean).join(' · ')}</small></div><span class="icon-btn">›</span></div>`).join('')}</div>` : '';
+    html = act.length ? `<div class="card" style="padding:4px 14px">${act.map((r) => `<div class="row"><span class="e" onclick="openItem('${r.id}')">${r.emoji || '✔️'}</span><div class="main" onclick="openItem('${r.id}')"><b>${esc(r.title)}${r.private ? ' 🔒' : ''}</b><small>${[usage(r) + '× in 30 Tagen', r.next_remind_at ? describeRemind(r) : ''].filter(Boolean).join(' · ')}</small></div><button class="icon-btn" onclick="openQuickRemind('${r.id}')" aria-label="Erinnern">⏰</button></div>`).join('')}</div>` : '';
   }
   $('plan-list').innerHTML = html || `<div class="empty">Noch nichts angelegt.<br>Tipp unten rechts auf <b>+</b>.</div>`;
   $('plan-done').innerHTML = done.length && planKind !== 'routine' ? `<div class="sec-title">Erledigt</div><div class="card" style="padding:4px 14px">${done.slice(0, 20).map((d) => `<div class="row"><span class="e">${planKind === 'projekt' ? '🍎' : '✅'}</span><div class="main"><b>${esc(d.title)}</b><small>${new Date(d.done_at).toLocaleDateString('de-DE')}</small></div><button class="icon-btn" onclick="reopenId('${d.id}')" title="Wieder öffnen">↺</button></div>`).join('')}</div>` : '';
@@ -817,6 +817,30 @@ function openMinutes(id) {
     closeSheet(); toast(`⏱️ ${fmtMin(m)} ${esc(p.title)} · +${pts}`);
     const r = projRipe(p); if (r >= 1 && !p._ripeShown) { p._ripeShown = true; setTimeout(() => toast('🍎 Die Frucht ist reif! Projekt fertig? Dann ernte sie.', 'Ernten', () => harvestProjekt(p), 7000), 1500); }
   };
+}
+
+/* Schnell erinnern – z. B. „Spülmaschine morgen wieder“ */
+function openQuickRemind(id) {
+  const it = items.find((i) => i.id === id); if (!it) return;
+  const now = new Date(), tom = new Date(); tom.setDate(tom.getDate() + 1);
+  const opts = [];
+  if (now.getHours() < 17) opts.push(['Heute 18:00', todayKey(), '18:00']);
+  if (now.getHours() < 19) opts.push(['Heute 20:00', todayKey(), '20:00']);
+  opts.push(['Morgen 08:00', dayKey(tom), '08:00'], ['Morgen 18:00', dayKey(tom), '18:00']);
+  openSheet(`<h2>${it.emoji || '⏰'} ${esc(it.title)}</h2><p class="muted small" style="margin:-8px 0 14px">${it.next_remind_at ? 'Aktuell: ' + describeRemind(it) : 'Wann soll ich dich erinnern?'}</p>
+  <div class="mins">${opts.map((o, i) => `<button data-i="${i}">${o[0]}</button>`).join('')}</div>
+  <div class="two" style="margin-top:12px"><div class="field"><label>Anderer Tag</label><input type="date" id="qr-date" value="${dayKey(tom)}"></div><div class="field"><label>Uhrzeit</label><input type="time" id="qr-time" value="18:00"></div></div>
+  <button class="btn block" id="qr-save">Erinnern</button>
+  ${it.remind_type !== 'none' ? '<button class="btn danger block" id="qr-off" style="margin-top:8px">Erinnerung entfernen</button>' : ''}
+  <button class="btn ghost block" style="margin-top:8px" onclick="editItem('${it.id}')">✏️ Bearbeiten</button>`);
+  const set = async (date, time) => {
+    await patchItem(it.id, { remind_type: 'once', remind_date: date, remind_time: time, last_reminded_at: null });
+    closeSheet();
+    toast(`⏰ ${new Date(date + 'T12:00').toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })}, ${time}: ${esc(it.title)}`);
+  };
+  document.querySelectorAll('.mins button').forEach((b) => b.onclick = () => { const o = opts[+b.dataset.i]; set(o[1], o[2]); });
+  $('qr-save').onclick = () => set($('qr-date').value, $('qr-time').value || '18:00');
+  if ($('qr-off')) $('qr-off').onclick = async () => { await patchItem(it.id, { remind_type: 'none' }); closeSheet(); toast('Erinnerung entfernt'); };
 }
 
 /* Neu anlegen / Bearbeiten */
@@ -903,8 +927,16 @@ function renderEditor(isNew) {
       private: !!d.private
     };
     if (row.remind_type === 'weekly' && !(row.remind_days || []).length) return toast('Wähl mindestens einen Tag');
-    if (!row.id) { delete row.id; row.sort = items.length; }
-    else { row.household_id = d.household_id; row.user_id = d.user_id; }
+    if (!row.id) {
+      const dup = items.find((i) => i.status === 'aktiv' && i.kind === row.kind && norm(i.title) === norm(row.title));
+      if (dup) {
+        // Gibt es schon – statt Doppel einfach die Erinnerung am bestehenden setzen
+        await patchItem(dup.id, { remind_type: row.remind_type, remind_time: row.remind_time, remind_days: row.remind_days, remind_date: row.remind_date, remind_every: row.remind_every, last_reminded_at: null });
+        closeSheet(); toast(`„${esc(dup.title)}“ gab es schon – Erinnerung dort gesetzt`); return;
+      }
+      delete row.id; row.sort = items.length;
+    }
+    else { row.household_id = d.household_id; row.user_id = d.user_id; if (row.remind_type !== 'none') row.last_reminded_at = null; }
     const saved = await saveItem(row);
     if (!saved) return;
     closeSheet();
