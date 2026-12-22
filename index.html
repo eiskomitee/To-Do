@@ -136,6 +136,7 @@ h1,h2,.serif{font-family:'Fraunces',Georgia,serif;font-weight:700;letter-spacing
 .heat div{aspect-ratio:1;border-radius:6px;background:var(--card2);display:grid;place-items:center;font-size:.62rem;font-weight:800;color:var(--muted)}
 .minibars{display:flex;align-items:flex-end;gap:5px;height:80px}
 .minibars div{flex:1;background:var(--green);border-radius:6px 6px 3px 3px;min-height:3px}
+summary::-webkit-details-marker{display:none}
 .empty{color:var(--muted);text-align:center;padding:18px 8px;font-weight:600}
 
 /* Plans */
@@ -864,9 +865,12 @@ function renderUndated() {
     const steps = a.checklist || [], sd = steps.filter((x) => x.done).length;
     return `<div class="pcard"><div class="head"><button class="check" onclick="completeAufgabeId('${a.id}')"></button><span class="e" onclick="openItem('${a.id}')">${a.emoji || '📌'}</span><div class="main" onclick="openItem('${a.id}')"><b>${esc(a.title)}${a.private ? ' 🔒' : ''}</b><div class="meta">${steps.length ? `${sd}/${steps.length} Schritte` : 'tippen für Details'}</div></div><button class="icon-btn" onclick="openQuickRemind('${a.id}')" aria-label="Einplanen">📅</button></div>${steps.length ? `<div class="bar"><i style="width:${sd / steps.length * 100}%"></i></div>` : ''}</div>`;
   }).join('') : '<div class="card"><div class="empty" style="padding:6px">Keine offenen Aufgaben ohne Termin 🎉</div></div>';
-  html += `<div class="sec-title">🔁 Alltags-Knöpfe <button onclick="openNew('routine')">+ Knopf</button></div>`;
+  const rOpen = localStorage.getItem('spross_rout_open') === '1';
+  html += `<details id="rout-box" ${rOpen ? 'open' : ''} style="margin-top:6px"><summary class="sec-title" style="cursor:pointer;list-style:none"><span>🔁 Alltags-Knöpfe (${rout.length}) <span id="rout-arrow">${rOpen ? '▴' : '▾'}</span></span><button onclick="event.preventDefault();openNew('routine')">+ Knopf</button></summary>`;
   html += rout.length ? `<div class="card" style="padding:4px 14px">${rout.map((r) => `<div class="row"><span class="e" onclick="openItem('${r.id}')">${r.emoji || '✔️'}</span><div class="main" onclick="openItem('${r.id}')"><b>${esc(r.title)}${r.private ? ' 🔒' : ''}</b><small class="${isOverdue(r) ? 'od-meta' : ''}">${isOverdue(r) ? overdueText(r) : [usage(r) + '× in 30 Tagen', (r.remind_type !== 'once' || r.next_remind_at) ? describeRemind(r) : ''].filter(Boolean).join(' · ')}</small></div><button class="icon-btn" onclick="openQuickRemind('${r.id}')" aria-label="Einplanen">📅</button></div>`).join('')}</div>` : '<div class="card"><div class="empty" style="padding:6px">Noch keine Knöpfe</div></div>';
+  html += '</details>';
   $('plan-list').innerHTML = html;
+  $('rout-box').ontoggle = () => { const o = $('rout-box').open; localStorage.setItem('spross_rout_open', o ? '1' : '0'); $('rout-arrow').textContent = o ? '▴' : '▾'; };
   $('plan-done').innerHTML = doneA.length ? `<details style="margin-top:14px"><summary class="sec-title" style="cursor:pointer;list-style:none">✅ Erledigte Aufgaben (${doneA.length}) ▾</summary><div class="card" style="padding:4px 14px">${doneA.slice(0, 30).map((d) => `<div class="row"><span class="e">${d.emoji || '✅'}</span><div class="main"><b>${esc(d.title)}</b><small>${new Date(d.done_at).toLocaleDateString('de-DE')}</small></div><button class="icon-btn" onclick="reopenId('${d.id}')" title="Wieder öffnen">↺</button></div>`).join('')}</div></details>` : '';
 }
 /* + an einem Tag: neu anlegen oder Vorhandenes einplanen */
