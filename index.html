@@ -728,7 +728,7 @@ function renderHeute() {
   // Überfällig
   const od = overdueItems();
   $('h-od-wrap').classList.toggle('hidden', !od.length);
-  $('h-od').innerHTML = od.map((it) => `<div class="row"><button class="check od" onclick="dueDone('${it.id}')"></button><span class="e">${it.emoji || '•'}</span><div class="main" onclick="openQuickRemind('${it.id}')"><b>${esc(it.title)}</b><small class="od-meta">${overdueText(it)}</small></div></div>`).join('');
+  $('h-od').innerHTML = od.map((it) => `<div class="row"><button class="check od" onclick="dueDone('${it.id}')"></button><span class="e">${it.emoji || '•'}</span><div class="main" onclick="openQuickRemind('${it.id}')"><b>${esc(it.title)}</b><small class="od-meta">${overdueText(it)}</small></div><button class="icon-btn" onclick="openQuickRemind('${it.id}')" aria-label="Verschieben">📅</button></div>`).join('');
   // Heute dran
   const due = dueToday();
   $('h-due-wrap').classList.toggle('hidden', !due.length);
@@ -833,7 +833,7 @@ function weekRow(it, k, opts = {}) {
   const time = it.remind_time ? `<span class="tbadge">${it.remind_time}</span>` : '';
   const sub = od ? `<small class="od-meta">${overdueText(it)}</small>` : (it.remind_type !== 'once' ? `<small>${describeRemind(it).replace('⏰ ', '🔁 ')}</small>` : (it.kind === 'aufgabe' ? '<small>Aufgabe</small>' : ''));
   const check = done ? `<span class="check on">✓</span>` : (canCheck ? `<button class="check ${od ? 'od' : ''}" onclick="dueDone('${it.id}')"></button>` : `<span class="check" style="opacity:.35"></span>`);
-  return `<div class="row ${done ? 'done-row' : ''}">${check}<span class="e">${it.emoji || '•'}</span><div class="main" onclick="openQuickRemind('${it.id}')"><b class="${od ? 'od-title' : ''}">${esc(it.title)}${it.private ? ' 🔒' : ''}</b>${sub}</div>${od ? '' : time}</div>`;
+  return `<div class="row ${done ? 'done-row' : ''}">${check}<span class="e">${it.emoji || '•'}</span><div class="main" onclick="openQuickRemind('${it.id}')"><b class="${od ? 'od-title' : ''}">${esc(it.title)}${it.private ? ' 🔒' : ''}</b>${sub}</div>${od ? `<button class="icon-btn" onclick="openQuickRemind('${it.id}')" aria-label="Verschieben">📅</button>` : time}</div>`;
 }
 function renderWeek() {
   const tk = todayKey();
@@ -1036,7 +1036,7 @@ function openQuickRemind(id) {
   <input type="date" id="qr-date" style="margin-top:8px;width:100%;border:2px solid var(--line);background:var(--card);border-radius:12px;padding:9px 12px;font-weight:600" value="${selDay}"></div>
   <div class="field"><label>Uhrzeit</label><div class="chips" id="qr-times">${['08:00', '12:00', '15:00', '18:00', '20:00'].map((t) => `<button data-t="${t}" class="${t === selTime ? 'on' : ''}">${t}</button>`).join('')}<input type="time" id="qr-time" value="${selTime}" style="border:2px solid var(--line);background:var(--card);border-radius:12px;padding:6px 8px;font-weight:700"></div></div>
   ${it.kind === 'aufgabe' && it.status === 'aktiv' ? `<button class="btn ghost block" style="margin-bottom:8px" onclick="closeSheet();completeAufgabeId('${it.id}')">✓ Schon erledigt</button>` : ''}
-  <button class="btn block" id="qr-save">📅 Einplanen</button>
+  <button class="btn block" id="qr-save">📅 ${od ? 'Verschieben' : 'Einplanen'}</button>
   ${it.remind_type !== 'none' ? `<button class="btn danger block" id="qr-off" style="margin-top:8px">${recurring ? 'Wiederholung entfernen' : 'Termin entfernen (ohne Datum)'}</button>` : ''}
   <button class="btn ghost block" style="margin-top:8px" onclick="${it.kind === 'routine' ? `editItem('${it.id}')` : `openItem('${it.id}')`}">✏️ Details &amp; Bearbeiten</button>`);
   const markDays = () => document.querySelectorAll('#qr-days button').forEach((x) => x.classList.toggle('on', x.dataset.k === selDay));
