@@ -106,6 +106,10 @@ h1,h2,.serif{font-family:'Fraunces',Georgia,serif;font-weight:700;letter-spacing
 .icon-btn:active{background:var(--card2)}
 .check{width:30px;height:30px;border-radius:50%;border:2.5px solid var(--green);display:grid;place-items:center;flex:0 0 30px;color:#fff;font-weight:900}
 .check.on{background:var(--green)}
+.od-card{border:2px solid var(--berry)}
+.od-title{color:var(--berry)!important}
+.od-meta{color:var(--berry)!important;font-weight:800!important}
+.check.od{border-color:var(--berry)}
 .empty{color:var(--muted);text-align:center;padding:18px 8px;font-weight:600}
 
 /* Plans */
@@ -232,6 +236,11 @@ nav button.on .i{filter:none;opacity:1}
       <div class="muted small" id="p-next"></div>
       <div class="fresh" id="p-fresh"></div>
       <div class="today-sum" id="h-sum"></div>
+    </div>
+
+    <div id="h-od-wrap" class="hidden">
+      <div class="sec-title od-title">⚠️ Überfällig</div>
+      <div class="card od-card" style="padding:4px 14px" id="h-od"></div>
     </div>
 
     <div id="h-due-wrap">
@@ -631,10 +640,27 @@ function describeRemind(it) {
     default: return '';
   }
 }
+/* Datierte (Einmal-)Termine: erledigt, wenn abgehakt bzw. am Fälligkeitstag oder danach eingetragen */
+function isDoneOnce(it) {
+  if (it.status !== 'aktiv') return true;
+  if (it.kind === 'aufgabe') return false;
+  return logs.some((l) => l.item_id === it.id && dayKey(l.logged_at) >= (it.remind_date || '0000'));
+}
+function overdueItems() {
+  const k = todayKey();
+  return items.filter((it) => it.status === 'aktiv' && it.remind_type === 'once' && it.remind_date && it.remind_date < k && !isDoneOnce(it))
+    .sort((a, b) => a.remind_date.localeCompare(b.remind_date));
+}
+const isOverdue = (it) => it.status === 'aktiv' && it.remind_type === 'once' && it.remind_date && it.remind_date < todayKey() && !isDoneOnce(it);
+function overdueText(it) {
+  const days = Math.round((new Date(todayKey() + 'T12:00') - new Date(it.remind_date + 'T12:00')) / 864e5);
+  return '⚠️ überfällig seit ' + (days === 1 ? 'gestern' : days + ' Tagen') + (it.remind_time ? ' · erinnert täglich ' + it.remind_time : '');
+}
 function dueToday() {
   const k = todayKey();
   return items.filter((it) => {
     if (it.status !== 'aktiv' || it.remind_type === 'none') return false;
+    if (it.remind_type === 'once') return it.remind_date === k && !isDoneOnce(it);
     const isToday = (it.next_remind_at && dayKey(it.next_remind_at) <= k) || (it.last_reminded_at && dayKey(it.last_reminded_at) === k);
     if (!isToday) return false;
     if (it.kind === 'routine' || it.kind === 'projekt') return !todayLogs().some((l) => l.item_id === it.id);
@@ -672,6 +698,10 @@ function renderHeute() {
   const mins = tl.reduce((s, l) => s + (l.minutes || 0), 0), pts = tl.reduce((s, l) => s + l.points, 0);
   $('h-sum').innerHTML = `<span>✓ ${tl.length} ${tl.length === 1 ? 'Eintrag' : 'Einträge'}</span>${mins ? `<span>⏱️ ${fmtMin(mins)}</span>` : ''}<span>🌱 +${pts}</span>`;
 
+  // Überfällig
+  const od = overdueItems();
+  $('h-od-wrap').classList.toggle('hidden', !od.length);
+  $('h-od').innerHTML = od.map((it) => `<div class="row"><button class="check od" onclick="dueDone('${it.id}')"></button><span class="e">${it.emoji || '•'}</span><div class="main" onclick="openQuickRemind('${it.id}')"><b>${esc(it.title)}</b><small class="od-meta">${overdueText(it)}</small></div></div>`).join('');
   // Heute dran
   const due = dueToday();
   $('h-due-wrap').classList.toggle('hidden', !due.length);
@@ -746,10 +776,11 @@ function renderPlan() {
   } else if (planKind === 'aufgabe') {
     html = act.map((a) => {
       const steps = a.checklist || [], sd = steps.filter((s) => s.done).length;
-      return `<div class="pcard"><div class="head"><button class="check" onclick="completeAufgabeId('${a.id}')"></button><span class="e" onclick="openItem('${a.id}')">${a.emoji || '📌'}</span><div class="main" onclick="openItem('${a.id}')"><b>${esc(a.title)}${a.private ? ' 🔒' : ''}</b><div class="meta">${[steps.length ? `${sd}/${steps.length} Schritte` : '', describeRemind(a)].filter(Boolean).join(' · ') || 'tippen für Details'}</div></div></div>${steps.length ? `<div class="bar"><i style="width:${sd / steps.length * 100}%"></i></div>` : ''}</div>`;
+      const od = isOverdue(a);
+      return `<div class="pcard ${od ? 'od-card' : ''}"><div class="head"><button class="check ${od ? 'od' : ''}" onclick="completeAufgabeId('${a.id}')"></button><span class="e" onclick="openItem('${a.id}')">${a.emoji || '📌'}</span><div class="main" onclick="openItem('${a.id}')"><b>${esc(a.title)}${a.private ? ' 🔒' : ''}</b><div class="meta ${od ? 'od-meta' : ''}">${od ? overdueText(a) : ([steps.length ? `${sd}/${steps.length} Schritte` : '', describeRemind(a)].filter(Boolean).join(' · ') || 'tippen für Details')}</div></div></div>${steps.length ? `<div class="bar"><i style="width:${sd / steps.length * 100}%"></i></div>` : ''}</div>`;
     }).join('');
   } else {
-    html = act.length ? `<div class="card" style="padding:4px 14px">${act.map((r) => `<div class="row"><span class="e" onclick="openItem('${r.id}')">${r.emoji || '✔️'}</span><div class="main" onclick="openItem('${r.id}')"><b>${esc(r.title)}${r.private ? ' 🔒' : ''}</b><small>${[usage(r) + '× in 30 Tagen', r.next_remind_at ? describeRemind(r) : ''].filter(Boolean).join(' · ')}</small></div><button class="icon-btn" onclick="openQuickRemind('${r.id}')" aria-label="Erinnern">⏰</button></div>`).join('')}</div>` : '';
+    html = act.length ? `<div class="card" style="padding:4px 14px">${act.map((r) => `<div class="row"><span class="e" onclick="openItem('${r.id}')">${r.emoji || '✔️'}</span><div class="main" onclick="openItem('${r.id}')"><b>${esc(r.title)}${r.private ? ' 🔒' : ''}</b><small class="${isOverdue(r) ? 'od-meta' : ''}">${isOverdue(r) ? overdueText(r) : [usage(r) + '× in 30 Tagen', r.next_remind_at ? describeRemind(r) : ''].filter(Boolean).join(' · ')}</small></div><button class="icon-btn" onclick="openQuickRemind('${r.id}')" aria-label="Erinnern">⏰</button></div>`).join('')}</div>` : '';
   }
   $('plan-list').innerHTML = html || `<div class="empty">Noch nichts angelegt.<br>Tipp unten rechts auf <b>+</b>.</div>`;
   $('plan-done').innerHTML = done.length && planKind !== 'routine' ? `<div class="sec-title">Erledigt</div><div class="card" style="padding:4px 14px">${done.slice(0, 20).map((d) => `<div class="row"><span class="e">${planKind === 'projekt' ? '🍎' : '✅'}</span><div class="main"><b>${esc(d.title)}</b><small>${new Date(d.done_at).toLocaleDateString('de-DE')}</small></div><button class="icon-btn" onclick="reopenId('${d.id}')" title="Wieder öffnen">↺</button></div>`).join('')}</div>` : '';
