@@ -256,6 +256,7 @@ nav button.on .i{filter:none;opacity:1}
       <div><h1>Heute</h1><div class="date" id="h-date"></div></div>
       <span class="chip" id="h-streak">🔥 0</span>
     </div>
+    <button id="h-pushwarn" class="banner hidden" style="width:100%;text-align:left;background:#fde2df;color:#9b2c24;border:2px solid var(--berry)" onclick="enablePush().then(renderPushWarn)">🔕 <div><b>Erinnerungen sind aus.</b> Chrome hat die Erlaubnis zurückgesetzt. Hier tippen, um sie wieder einzuschalten.</div></button>
     <div class="card plant-card">
       <div class="plant-stage" id="plant"></div>
       <div class="stage-row"><span class="stage-name" id="p-stage"></span><span class="muted small" id="p-pts"></span></div>
@@ -696,7 +697,7 @@ function dueToday() {
 }
 
 /* ---------- Render ---------- */
-function renderAll() { renderHeute(); renderPlan(); renderGarten(); }
+function renderAll() { renderHeute(); renderPlan(); renderGarten(); renderPushWarn(); }
 
 let lastStageShown = null;
 function renderPlant(animate) {
@@ -1203,12 +1204,23 @@ function syncPush(force) {
   })();
   return syncing;
 }
+function renderPushWarn() {
+  const el = $('h-pushwarn'); if (!el) return;
+  const off = 'PushManager' in window && window.Notification && Notification.permission !== 'granted' && items.some((i) => i.status === 'aktiv' && i.remind_type !== 'none');
+  el.classList.toggle('hidden', !off);
+  // Diagnose: war es schon mal an und ist jetzt weg? Einmal pro Tag melden
+  if (off && localStorage.getItem('spross_ep') && localStorage.getItem('spross_permlost') !== todayKey()) {
+    localStorage.setItem('spross_permlost', todayKey());
+    noteServer('erlaubnis-weg', `perm=${Notification.permission} standalone=${!!isStandalone()} ua=${navigator.userAgent.slice(0, 120)}`);
+  }
+}
 async function enablePush() {
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) return toast('Dieser Browser kann keine Push-Nachrichten');
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') return toast('Benachrichtigungen wurden nicht erlaubt');
   try { await navigator.storage?.persist?.(); } catch {}
   const st = await syncPush(true);
+  renderPushWarn();
   toast(st === 'on' ? '🔔 Benachrichtigungen sind an' : 'Aktivieren hat nicht geklappt – versuch es gleich nochmal');
   renderMehr();
 }
