@@ -739,7 +739,19 @@ function forMeUndated() {
 }
 
 /* ---------- Render ---------- */
-function renderAll() { renderHeute(); renderPlan(); renderGarten(); renderPushWarn(); }
+function renderAll() { renderHeute(); renderPlan(); renderGarten(); renderPushWarn(); clearDoneNotifs(); }
+/* Erinnerungen wegräumen, deren Aufgabe schon erledigt ist (auch vom Partner) */
+async function clearDoneNotifs() {
+  try {
+    const reg = await navigator.serviceWorker?.getRegistration(); if (!reg?.getNotifications) return;
+    for (const n of await reg.getNotifications()) {
+      const it = n.data?.itemId && items.find((i) => i.id === n.data.itemId); if (!it) continue;
+      const done = it.status !== 'aktiv' || (it.kind !== 'aufgabe' && logs.some((l) => l.item_id === it.id && afterReset(it, l)
+        && (dayKey(l.logged_at) === todayKey() || +new Date(l.logged_at) > n.timestamp)));
+      if (done) n.close();
+    }
+  } catch (e) { console.error(e); }
+}
 
 let lastStageShown = null;
 function renderPlant(animate) {
