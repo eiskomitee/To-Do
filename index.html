@@ -9,10 +9,12 @@
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.58.0/dist/umd/supabase.min.js"></script>
+<script src="vendor/supabase.min.js"></script>
 <style>
+@font-face{font-family:'Fraunces';font-display:swap;font-weight:100 900;src:url(vendor/fraunces-latin-opsz-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Fraunces';font-display:swap;font-weight:100 900;src:url(vendor/fraunces-latin-ext-opsz-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:'Nunito';font-display:swap;font-weight:200 1000;src:url(vendor/nunito-latin-wght-normal.woff2) format('woff2');unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Nunito';font-display:swap;font-weight:200 1000;src:url(vendor/nunito-latin-ext-wght-normal.woff2) format('woff2');unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 :root{
   --bg:#f4efe4; --card:#fffdf8; --card2:#f8f3e8; --line:#e6dccb; --ink:#2d3a2e; --muted:#7b7f70;
   --green:#4f9a45; --green-d:#36722f; --green-l:#e3f0d9; --sun:#f2b84b; --sun-l:#fdf0d4; --berry:#d9534f;
@@ -184,6 +186,8 @@ nav button .i{font-size:1.35rem;filter:grayscale(1);opacity:.6}
 nav button.on{color:var(--green-d)}
 nav button.on .i{filter:none;opacity:1}
 .fab{position:fixed;right:18px;bottom:calc(86px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;background:var(--green);color:#fff;font-size:2rem;box-shadow:0 4px 0 var(--green-d),0 10px 24px rgba(0,0,0,.2);z-index:19;display:grid;place-items:center;line-height:1}
+button[disabled]{opacity:.6;pointer-events:none}
+.wait{background:var(--sun-l);border-radius:12px;padding:8px 12px;font-weight:700;font-size:.85rem;margin:0 4px 10px}
 
 /* Sheet */
 .backdrop{position:fixed;inset:0;background:rgba(20,25,15,.45);z-index:40;opacity:0;transition:opacity .2s}
@@ -261,6 +265,7 @@ nav button.on .i{filter:none;opacity:1}
       <div><h1>Heute</h1><div class="date" id="h-date"></div></div>
       <span class="chip" id="h-streak">🔥 0</span>
     </div>
+    <div class="wait hidden" id="h-wait"></div>
     <div class="card plant-card">
       <div class="plant-stage" id="plant"></div>
       <div class="stage-row"><span class="stage-name" id="p-stage"></span><span class="muted small" id="p-pts"></span></div>
@@ -388,11 +393,12 @@ nav button.on .i{filter:none;opacity:1}
    ============================================================ */
 const SUPABASE_URL = 'https://ecxnoyrnsozvfbbgzhuu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_dJAiYEcRWJbt0DQiaznLIQ_b7tTECNh';
+const AUTH_KEY = 'sb-ecxnoyrnsozvfbbgzhuu-auth-token'; // Vorgabe von Supabase, teilen sich alle Apps auf dieser Adresse
 const FN_URL = SUPABASE_URL + '/functions/v1/spross-push';
-const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
+const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY } });
 
 let USER = null, HH = null, HOUSE = null, HIDDEN = 0, items = [], logs = [], members = [];
-let planKind = 'woche';
+let planKind = 'woche', view = 'heute';
 
 /* ---------- Helfer ---------- */
 const $ = (id) => document.getElementById(id);
@@ -406,6 +412,22 @@ const fmtMin = (m) => { m = Math.round(m || 0); if (m < 60) return m + ' Min'; c
 const WD = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
 const EMOJIS = ['🍽️','🧺','🗑️','🧹','🛒','🐱','🛏️','🚿','🪴','👕','🍳','🧽','💪','🏃','📚','🤖','📸','🛍️','💼','🧾','🔧','🚗','📞','✍️','🎯','🧠','👶','❤️','💡','📦'];
 
+/* Knopf während des Speicherns sperren, damit ein Doppeltipp nichts doppelt anlegt */
+async function busy(btn, label, fn) {
+  if (btn.disabled) return;
+  const txt = btn.textContent; btn.disabled = true; btn.textContent = label;
+  try { return await fn(); } finally { btn.disabled = false; if (btn.textContent === label) btn.textContent = txt; }
+}
+/* Ein zweiter Tipp auf dieselbe Stelle innerhalb von 300 ms ist ein Doppeltipp, kein zweiter Auftrag */
+(() => {
+  let t = 0, x = 0, y = 0;
+  document.addEventListener('click', (e) => {
+    if (!e.isTrusted || !e.target.closest('.check,.qbtn,.btn')) return;
+    const dbl = e.timeStamp - t < 300 && Math.hypot(e.clientX - x, e.clientY - y) < 12;
+    t = e.timeStamp; x = e.clientX; y = e.clientY;
+    if (dbl) { e.preventDefault(); e.stopPropagation(); }
+  }, true);
+})();
 function toast(msg, action, fn, ms = 3200) {
   const t = $('toast');
   t.innerHTML = '<span>' + msg + '</span>' + (action ? '<button>' + action + '</button>' : '');
@@ -419,7 +441,15 @@ const STAGES = [
   { n: 'Samen', at: 0 }, { n: 'Keimling', at: 25 }, { n: 'Jungpflanze', at: 100 }, { n: 'Staude', at: 250 },
   { n: 'Busch', at: 500 }, { n: 'Bäumchen', at: 900 }, { n: 'Baum', at: 1500 }, { n: 'Blühender Baum', at: 2400 }, { n: 'Prachtbaum', at: 3600 }
 ];
-const totalPoints = () => HIDDEN + logs.reduce((s, l) => s + (l.points || 0), 0);
+/* logs enthält alle Einträge ab HIST.cut (12 Wochen). Älteres hat der Server schon
+   zusammengezählt (HIST), damit die Rechnung bei beliebig vielen Einträgen stimmt. */
+const NOHIST = { cut: '', points: 0, count: 0, minutes: 0, last: null, days: {}, kinds: {}, groups: [] };
+let HIST = NOHIST, HITEM = {}, oldLogs = [];
+function setHist(h) { HIST = { ...NOHIST, ...(h || {}) }; HITEM = {}; for (const g of HIST.groups) if (g.item_id) HITEM[g.item_id] = g; }
+const totalPoints = () => HIDDEN + HIST.points + logs.reduce((s, l) => s + (l.points || 0), 0);
+const dayCounts = () => { const c = { ...HIST.days }; for (const l of logs) { const k = dayKey(l.logged_at); c[k] = (c[k] || 0) + 1; } return c; };
+/* Gibt es einen Eintrag zu it, für den test zutrifft? Vom Älteren reicht der letzte, weil nur nach „seit wann“ gefragt wird. */
+const loggedSince = (it, test) => logs.some((l) => l.item_id === it.id && test(l)) || (!!HITEM[it.id] && test({ logged_at: HITEM[it.id].last }));
 function stageOf(pts) {
   let i = 0; while (i < STAGES.length - 1 && pts >= STAGES[i + 1].at) i++;
   const next = STAGES[i + 1];
@@ -431,8 +461,8 @@ function routinePoints(title) { const n = todayLogs().filter((l) => norm(l.title
 const minutePoints = (m) => Math.min(40, Math.max(2, Math.round(m / 3)));
 
 function freshness() {
-  if (!logs.length) return { f: 1, txt: '🌱 Bereit zum Wachsen – trag was ein!' };
-  const last = Math.max(...logs.map((l) => +new Date(l.logged_at)));
+  if (!logs.length && !HIST.last) return { f: 1, txt: '🌱 Bereit zum Wachsen – trag was ein!' };
+  const last = logs.reduce((m, l) => Math.max(m, +new Date(l.logged_at)), HIST.last ? +new Date(HIST.last) : 0);
   const h = (Date.now() - last) / 36e5;
   if (h < 36) return { f: 1, txt: '💧 Frisch gegossen' };
   if (h < 72) return { f: .65, txt: '🍃 Etwas durstig' };
@@ -440,13 +470,13 @@ function freshness() {
   return { f: .12, txt: '🥀 Sehr durstig – aber sie wartet auf dich' };
 }
 function streak() {
-  const days = new Set(logs.map((l) => dayKey(l.logged_at)));
+  const days = new Set(Object.keys(dayCounts()));
   let d = new Date(); if (!days.has(dayKey(d))) d.setDate(d.getDate() - 1);
   let n = 0; while (days.has(dayKey(d))) { n++; d.setDate(d.getDate() - 1); }
   return n;
 }
 function bestStreak() {
-  const days = [...new Set(logs.map((l) => dayKey(l.logged_at)))].sort();
+  const days = Object.keys(dayCounts()).sort();
   let best = 0, cur = 0, prev = null;
   for (const k of days) { const d = new Date(k + 'T12:00'); cur = prev && (d - prev) / 864e5 < 1.5 ? cur + 1 : 1; best = Math.max(best, cur); prev = d; }
   return best;
@@ -544,50 +574,126 @@ function plantSVG({ p, fresh, fruits, butterfly }) {
 }
 
 /* ---------- Daten ---------- */
-const OUTBOX = 'spross_outbox';
+/* Jede Änderung geht zuerst in den Ausgang (localStorage) und wird von dort der Reihe nach
+   gesendet. Ohne Internet bleibt sie liegen und wird später nachgereicht. */
+const OUTBOX = 'spross_outbox', CACHE = 'spross_cache';
+let seq = 0, flushing = null; // seq zählt Änderungen, damit loadAll keinen veralteten Stand übernimmt
 const outbox = {
   all: () => { try { return JSON.parse(localStorage.getItem(OUTBOX) || '[]'); } catch { return []; } },
   set: (a) => localStorage.setItem(OUTBOX, JSON.stringify(a)),
-  push: (op) => { const a = outbox.all(); a.push(op); outbox.set(a); }
+  mine: () => outbox.all().filter((o) => o.uid === USER?.id),
+  push: (op) => { op.op = uuid(); op.uid = USER.id; const a = outbox.all(); a.push(op); outbox.set(a); seq++; return op.op; },
+  drop: (id) => { outbox.set(outbox.all().filter((o) => o.op !== id)); seq++; }
 };
-async function flushOutbox() {
-  if (!navigator.onLine || !USER) return;
-  const q = outbox.all(); if (!q.length) return;
-  const rest = [];
-  for (const op of q) {
-    const r = op.t === 'del' ? await sb.from('spross_logs').delete().eq('id', op.id) : await sb.from('spross_logs').upsert(op.row);
-    if (r.error) rest.push(op);
-  }
-  outbox.set(rest);
-  if (rest.length < q.length) toast((q.length - rest.length) + ' Einträge nachgereicht ☁️');
+/* Lehnt der Server eine Änderung inhaltlich ab, hilft Warten nicht. Alles andere (kein Netz, Serverfehler, abgelaufene Anmeldung) wird wiederholt. */
+const isRejected = (e) => /^(22|23|42|P0|PGRST[12])/.test(e?.code || '');
+function runOp(o) {
+  const L = () => sb.from('spross_logs'), I = () => sb.from('spross_items');
+  if (o.t === 'del') return L().delete().eq('id', o.id);
+  if (o.t === 'ins') return L().upsert({ ...o.row, household_id: HH });
+  if (o.t === 'upd') return I().update(o.patch).eq('id', o.id).select().single();
+  return I().upsert({ ...o.row, household_id: HH }).select().single();
 }
-
-async function loadAll() {
-  sb.rpc('spross_hidden_points').then((r) => { if (!r.error && r.data !== HIDDEN) { HIDDEN = Number(r.data) || 0; renderPlant(false); } });
-  const [it, lg, mb, hs] = await Promise.all([
-    sb.from('spross_items').select('*').order('sort').order('created_at'),
-    sb.from('spross_logs').select('*').order('logged_at', { ascending: false }).limit(5000),
+const failed = new Set();
+function flushOutbox() {
+  if (flushing) return flushing;
+  if (!navigator.onLine || !USER || !HH) return Promise.resolve();
+  const uid = USER.id;
+  const run = async () => {
+    let late = 0;
+    for (let o; (o = outbox.mine()[0]) && USER?.id === uid;) {
+      let r; try { r = await runOp(o); } catch (e) { r = { error: e }; }
+      if (r.error && !isRejected(r.error)) { outbox.set(outbox.all().map((x) => ({ ...x, late: true }))); break; }
+      if (r.error) { console.error(r.error); failed.add(o.op); }
+      outbox.drop(o.op);
+      if (!r.error && o.late) late++;
+      // Antwort des Servers übernehmen (z. B. nächste Erinnerung), außer es wartet schon eine neuere Änderung
+      const id = o.t === 'upd' ? o.id : o.t === 'item' ? o.row.id : null;
+      if (id && r.data && !outbox.mine().some((x) => (x.id || x.row?.id) === id)) putItem(cleanItem(r.data));
+    }
+    flushing = null; // ohne await direkt nach der letzten Prüfung, damit keine neue Änderung liegen bleibt
+    if (late) toast(late + (late === 1 ? ' Änderung' : ' Änderungen') + ' nachgereicht ☁️');
+  };
+  // erst im nächsten Schritt starten: Ein leerer Ausgang wäre sonst fertig, bevor „flushing“ gesetzt ist
+  flushing = Promise.resolve().then(run).catch((e) => { flushing = null; console.error(e); });
+  return flushing;
+}
+/* Ergebnis: 'ok', 'later' (liegt im Ausgang) oder 'no' (vom Server abgelehnt) */
+async function send(op) {
+  const id = outbox.push(op);
+  saveCache(); renderWait();
+  await Promise.race([flushOutbox(), new Promise((r) => setTimeout(r, 6000))]);
+  saveCache(); renderWait();
+  if (failed.delete(id)) return 'no';
+  return outbox.all().some((o) => o.op === id) ? 'later' : 'ok';
+}
+function renderWait() {
+  const n = outbox.mine().filter((o) => o.late || !navigator.onLine).length;
+  $('h-wait').classList.toggle('hidden', !n);
+  $('h-wait').textContent = `☁️ ${n} ${n === 1 ? 'Änderung wartet' : 'Änderungen warten'} auf Internet. Nichts geht verloren.`;
+}
+function putItem(row) { const i = items.findIndex((x) => x.id === row.id); if (i >= 0) items[i] = { ...items[i], ...row }; else items.push(row); }
+/* Noch nicht Gesendetes über den geladenen Stand legen */
+function overlay() {
+  for (const o of outbox.mine()) {
+    if (o.t === 'del') logs = logs.filter((l) => l.id !== o.id);
+    else if (o.t === 'ins') { if (!logs.some((l) => l.id === o.row.id)) logs.unshift(cleanLog(o.row)); }
+    else if (o.t === 'upd') { const it = items.find((i) => i.id === o.id); if (it) Object.assign(it, cleanItem(o.patch)); }
+    else putItem(cleanItem(o.row));
+  }
+  logs.sort((a, b) => new Date(b.logged_at) - new Date(a.logged_at));
+}
+function saveCache() {
+  if (!USER || !HH) return;
+  try { localStorage.setItem(CACHE, JSON.stringify({ uid: USER.id, hh: HH, house: HOUSE, hidden: HIDDEN, hist: HIST, items, logs, members })); } catch (e) { console.error(e); }
+}
+/* Symbol und Uhrzeit landen an vielen Stellen im HTML: Fremdes hier einmal entschärfen */
+const cleanMark = (s) => (s == null ? s : String(s).replace(/[<>&"'`]/g, '').slice(0, 16));
+function cleanLog(l) { return 'emoji' in l ? { ...l, emoji: cleanMark(l.emoji) } : l; }
+function cleanItem(i) {
+  const o = { ...i };
+  if ('emoji' in o) o.emoji = cleanMark(o.emoji);
+  if ('remind_time' in o) o.remind_time = /^\d\d:\d\d/.test(o.remind_time || '') ? o.remind_time.slice(0, 5) : null;
+  return o;
+}
+/* Der Server gibt je Abfrage nur eine begrenzte Zahl Zeilen heraus: seitenweise holen, bis alles da ist */
+async function fetchAll(query) {
+  const seen = new Map(); let from = 0, total = Infinity;
+  while (from < total) {
+    const r = await query().range(from, from + 999);
+    if (r.error) return r;
+    r.data.forEach((x) => seen.set(x.id, x));
+    if (!r.data.length) break;
+    from += r.data.length; total = r.count ?? (r.data.length < 1000 ? 0 : Infinity);
+  }
+  return { data: [...seen.values()], error: null };
+}
+async function loadAll(tries = 3) {
+  const at = seq, tk = todayKey(), cutDay = addDays(tk, -(isoDow(tk) - 1) - 7 * 11), cut = new Date(cutDay + 'T00:00').toISOString();
+  const [it, lg, mb, hs, hp, hi] = await Promise.all([
+    fetchAll(() => sb.from('spross_items').select('*', { count: 'exact' }).order('sort').order('created_at').order('id')),
+    fetchAll(() => sb.from('spross_logs').select('*', { count: 'exact' }).gte('logged_at', cut).order('logged_at', { ascending: false }).order('id')),
     sb.from('spross_members').select('*'),
-    sb.from('spross_households').select('*').eq('id', HH).maybeSingle()
+    sb.from('spross_households').select('*').eq('id', HH).maybeSingle(),
+    sb.rpc('spross_hidden_points'),
+    sb.rpc('spross_history', { p_before: cut, p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Europe/Berlin' })
   ]);
-  if (it.error || lg.error) { toast('Konnte nicht laden – bist du online?'); return; }
-  items = it.data; logs = lg.data; members = (mb.data || []).filter((m) => m.household_id === HH); if (hs?.data) HOUSE = hs.data;
-  // noch nicht gesendete Einträge mit einblenden
-  for (const op of outbox.all()) {
-    if (op.t === 'del') logs = logs.filter((l) => l.id !== op.id);
-    else if (!logs.find((l) => l.id === op.row.id)) logs.unshift(op.row);
-  }
-  localStorage.setItem('spross_cache', JSON.stringify({ items, logs, members }));
+  if (it.error || lg.error || hi.error) { console.error(it.error || lg.error || hi.error); return false; }
+  if (seq !== at && tries > 0) return loadAll(tries - 1); // währenddessen wurde etwas geändert
+  items = it.data.map(cleanItem); logs = lg.data.map(cleanLog); setHist({ ...hi.data, cut, cutDay });
+  if (!mb.error) members = mb.data.filter((m) => m.household_id === HH);
+  if (hs.data) HOUSE = hs.data; if (!hp.error) HIDDEN = Number(hp.data) || 0;
+  oldWeek = ''; overlay(); saveCache();
+  return true;
 }
 
-async function addLog({ title, kind = 'frei', item_id = null, emoji = null, minutes = null, points = 5, note = null }) {
+function addLog({ title, kind = 'frei', item_id = null, emoji = null, minutes = null, points = 5, note = null }) {
   const before = stageOf(totalPoints()).i;
   const priv = !!(item_id && items.find((i) => i.id === item_id)?.private);
   const row = { id: uuid(), household_id: HH, user_id: USER.id, item_id, kind, title, emoji, minutes, points, note, private: priv, logged_at: new Date().toISOString() };
   logs.unshift(row);
   renderAll(); waterPlant(points);
-  const { error } = await sb.from('spross_logs').insert(row);
-  if (error) outbox.push({ t: 'ins', row });
+  send({ t: 'ins', row }).then((r) => { if (r === 'no') { logs = logs.filter((l) => l.id !== row.id); renderAll(); toast('Der Eintrag konnte nicht gespeichert werden'); } });
   const after = stageOf(totalPoints()).i;
   if (after > before) setTimeout(() => celebrateStage(after), 900);
   return row;
@@ -595,28 +701,35 @@ async function addLog({ title, kind = 'frei', item_id = null, emoji = null, minu
 async function deleteLog(id, silent) {
   const row = logs.find((l) => l.id === id); if (!row) return;
   logs = logs.filter((l) => l.id !== id); renderAll();
-  const { error } = await sb.from('spross_logs').delete().eq('id', id);
-  if (error) outbox.push({ t: 'del', id });
-  if (!silent) toast('Eintrag entfernt', 'Rückgängig', async () => {
+  if (!silent) toast('Eintrag entfernt', 'Rückgängig', () => {
     logs.unshift(row); logs.sort((a, b) => new Date(b.logged_at) - new Date(a.logged_at)); renderAll();
-    const r = await sb.from('spross_logs').upsert(row); if (r.error) outbox.push({ t: 'ins', row });
+    send({ t: 'ins', row });
   });
+  await send({ t: 'del', id });
+}
+/* Wieder geöffnet, aber der alte „erledigt“-Eintrag liegt vor dem Stichtag */
+async function deleteOldDone(it) {
+  const r = await sb.from('spross_logs').select('*').eq('item_id', it.id).lt('logged_at', HIST.cut).order('logged_at', { ascending: false }).limit(1);
+  const l = r.data?.[0]; if (!l || !['aufgabe', 'ernte'].includes(l.kind)) return;
+  await send({ t: 'del', id: l.id }); if (await loadAll()) renderAll();
 }
 async function saveItem(row) {
-  const isNew = !row.id;
-  if (isNew) { row.id = uuid(); row.household_id = HH; row.user_id = USER.id; }
-  const { data, error } = await sb.from('spross_items').upsert(row).select().single();
-  if (error) { toast('Speichern ging nicht – bist du online?'); console.error(error); return null; }
-  const i = items.findIndex((x) => x.id === data.id);
-  if (i >= 0) items[i] = data; else items.push(data);
-  renderAll();
-  return data;
+  row = { ...row };
+  if (!row.id) { row.id = uuid(); row.user_id = USER.id; row.created_at = new Date().toISOString(); }
+  row.household_id = HH;
+  const res = await send({ t: 'item', row });
+  if (res === 'no') { toast('Speichern ging nicht'); return null; }
+  if (res === 'later') putItem(cleanItem({ checklist: [], done_at: null, done_reset_at: null, ...row }));
+  saveCache(); renderAll();
+  return { ...items.find((x) => x.id === row.id), queued: res === 'later' };
 }
 async function patchItem(id, patch) {
   const it = items.find((x) => x.id === id); if (!it) return;
+  const old = Object.fromEntries(Object.keys(patch).map((k) => [k, it[k] ?? null]));
   Object.assign(it, patch); renderAll();
-  const { data, error } = await sb.from('spross_items').update(patch).eq('id', id).select().single();
-  if (error) toast('Änderung ging nicht durch'); else Object.assign(it, data);
+  if (await send({ t: 'upd', id, patch }) !== 'no') return;
+  const now = items.find((x) => x.id === id); if (now) Object.assign(now, old);
+  renderAll(); toast('Änderung ging nicht durch');
 }
 
 /* ---------- Aktionen ---------- */
@@ -634,17 +747,19 @@ function logFree(title) {
   toast(`✓ ${esc(title)} · +${pts}`, 'Rückgängig', () => { const l = logs.find((x) => x.title === title && x.kind === 'frei'); if (l) deleteLog(l.id, true); });
 }
 async function completeAufgabe(it) {
-  await patchItem(it.id, { status: 'fertig', done_at: new Date().toISOString() });
+  if (it.status !== 'aktiv') return;
+  patchItem(it.id, { status: 'fertig', done_at: new Date().toISOString() });
   addLog({ title: it.title, emoji: it.emoji, kind: 'aufgabe', item_id: it.id, points: 30 });
   leafRain('✨'); toast(`🎉 ${esc(it.title)} erledigt · +30`, 'Rückgängig', () => reopen(it));
 }
 async function reopen(it) {
   const l = logs.find((x) => x.item_id === it.id && (x.kind === 'aufgabe' || x.kind === 'ernte'));
-  if (l) deleteLog(l.id, true);
+  if (l) deleteLog(l.id, true); else if (HITEM[it.id]) await deleteOldDone(it);
   await patchItem(it.id, { status: 'aktiv', done_at: null });
 }
 async function harvestProjekt(it) {
-  await patchItem(it.id, { status: 'fertig', done_at: new Date().toISOString() });
+  if (it.status !== 'aktiv') return;
+  patchItem(it.id, { status: 'fertig', done_at: new Date().toISOString() });
   addLog({ title: it.title, emoji: it.emoji, kind: 'ernte', item_id: it.id, points: 60 });
   const mins = projMinutes(it.id);
   closeSheet();
@@ -654,12 +769,12 @@ async function harvestProjekt(it) {
 async function toggleStep(it, idx) {
   const steps = (it.checklist || []).map((s) => ({ ...s }));
   const s = steps[idx]; s.done = !s.done;
-  if (s.done) { const l = await addLog({ title: s.t + ' · ' + it.title, emoji: it.emoji, kind: 'schritt', item_id: it.id, points: 5 }); s.log = l.id; }
+  if (s.done) { const l = addLog({ title: s.t + ' · ' + it.title, emoji: it.emoji, kind: 'schritt', item_id: it.id, points: 5 }); s.log = l.id; }
   else if (s.log) { deleteLog(s.log, true); delete s.log; }
-  await patchItem(it.id, { checklist: steps });
+  patchItem(it.id, { checklist: steps });
   if (it.kind === 'aufgabe' && s.done && steps.every((x) => x.done)) toast('Alle Schritte erledigt – Aufgabe abhaken?', 'Abhaken', () => { closeSheet(); completeAufgabe(it); }, 6000);
 }
-const projMinutes = (id) => logs.filter((l) => l.item_id === id && l.minutes).reduce((s, l) => s + l.minutes, 0);
+const projMinutes = (id) => logs.filter((l) => l.item_id === id && l.minutes).reduce((s, l) => s + l.minutes, HITEM[id]?.min || 0);
 const projRipe = (it) => Math.min(1, projMinutes(it.id) / ((it.target_minutes || 600)));
 function usage(it) {
   const since = Date.now() - 30 * 864e5;
@@ -692,7 +807,7 @@ function whoText(it) {
    Der alte Eintrag und seine Punkte bleiben dabei erhalten. */
 const afterReset = (it, l) => !it.done_reset_at || +new Date(l.logged_at) > +new Date(it.done_reset_at);
 const resetOn = (it, k) => !!it.done_reset_at && dayKey(it.done_reset_at) === k;
-const loggedOn = (it, k) => logs.some((l) => l.item_id === it.id && dayKey(l.logged_at) === k && (!resetOn(it, k) || afterReset(it, l)));
+const loggedOn = (it, k) => (HIST.cut && k < HIST.cutDay ? oldLogs : logs).some((l) => l.item_id === it.id && dayKey(l.logged_at) === k && (!resetOn(it, k) || afterReset(it, l)));
 async function reactivate(id) {
   const it = items.find((i) => i.id === id); if (!it) return;
   const old = { status: it.status, done_at: it.done_at, done_reset_at: it.done_reset_at || null, remind_date: it.remind_date };
@@ -708,7 +823,7 @@ const canRedo = (it) => !!it && ((it.kind === 'routine' && it.status === 'aktiv'
 function isDoneOnce(it) {
   if (it.status !== 'aktiv') return true;
   if (it.kind === 'aufgabe') return false;
-  return logs.some((l) => l.item_id === it.id && dayKey(l.logged_at) >= (it.remind_date || '0000') && afterReset(it, l));
+  return loggedSince(it, (l) => dayKey(l.logged_at) >= (it.remind_date || '0000') && afterReset(it, l));
 }
 function overdueItems() {
   const k = todayKey();
@@ -735,11 +850,11 @@ function dueToday() {
 /* Vom Partner bekommen, aber ohne Termin: sonst würde man sie unter „Heute“ nie sehen */
 function forMeUndated() {
   return items.filter((it) => it.status === 'aktiv' && it.kind !== 'projekt' && assignee(it) === USER?.id && it.user_id !== USER?.id && isUndated(it)
-    && (it.kind === 'aufgabe' || (!resetOn(it, todayKey()) && !logs.some((l) => l.item_id === it.id))));
+    && (it.kind === 'aufgabe' || (!resetOn(it, todayKey()) && !loggedSince(it, () => true))));
 }
 
 /* ---------- Render ---------- */
-function renderAll() { renderHeute(); renderPlan(); renderGarten(); renderPushWarn(); clearDoneNotifs(); }
+function renderAll() { renderWait(); renderHeute(); renderPlan(); renderGarten(); renderPushWarn(); clearDoneNotifs(); }
 /* Erinnerungen wegräumen, deren Aufgabe schon erledigt ist (auch vom Partner) */
 async function clearDoneNotifs() {
   try {
@@ -804,7 +919,7 @@ function renderHeute() {
     const n = tl.filter((l) => l.item_id === i.id).length;
     return `<button class="qbtn ${n ? 'done-today' : ''}" onclick="logRoutineId('${i.id}')" data-lp="${i.id}">${n ? `<span class="n">${n}</span>` : ''}${i.private ? '<span class="lock">🔒</span>' : ''}<span class="e">${i.emoji || '✔️'}</span><span class="t">${esc(i.title)}</span></button>`;
   }).join('');
-  html += sugg.map((s) => `<button class="qbtn sugg" onclick="makeRoutineFrom('${esc(s.t).replace(/'/g, '&#39;')}')"><span class="e">📌</span><span class="t">${esc(s.t)}</span><small class="muted" style="font-size:.7rem;font-weight:700">als Knopf merken?</small></button>`).join('');
+  html += sugg.map((s) => `<button class="qbtn sugg" data-sugg="${esc(s.t)}"><span class="e">📌</span><span class="t">${esc(s.t)}</span><small class="muted" style="font-size:.7rem;font-weight:700">als Knopf merken?</small></button>`).join('');
   if (!routines.length && !sugg.length) html = `<div class="empty" style="grid-column:1/-1">Noch keine Knöpfe. Trag unten einfach ein, was du gemacht hast, oder leg mit „+ Knopf“ deine Alltags-Sachen an.</div>`;
   $('quick').innerHTML = html;
 
@@ -820,7 +935,7 @@ function renderHeute() {
   const multi = members.length > 1, redoShown = new Set(); // ↺ nur einmal je Aufgabe
   $('h-log').innerHTML = tl.length ? tl.map((l) => {
     const who = multi ? (members.find((m) => m.user_id === l.user_id)?.display_name || '') : '';
-    const sub = [hhmm(l.logged_at), l.minutes ? fmtMin(l.minutes) : '', ({ aufgabe: 'Aufgabe erledigt', ernte: 'Projekt geerntet', schritt: 'Schritt' })[l.kind] || '', who ? 'von ' + who : ''].filter(Boolean).join(' · ');
+    const sub = [hhmm(l.logged_at), l.minutes ? fmtMin(l.minutes) : '', ({ aufgabe: 'Aufgabe erledigt', ernte: 'Projekt geerntet', schritt: 'Schritt' })[l.kind] || '', who ? 'von ' + esc(who) : ''].filter(Boolean).join(' · ');
     return `<div class="row"><span class="e">${l.emoji || (l.kind === 'frei' ? '✔️' : '✓')}</span><div class="main"><b>${esc(l.title)}</b><small>${sub}</small></div><span class="pts">+${l.points}</span>${l.item_id && !redoShown.has(l.item_id) && redoShown.add(l.item_id) && canRedo(items.find((i) => i.id === l.item_id)) ? `<button class="icon-btn" onclick="reactivate('${l.item_id}')" aria-label="Nochmal aktivieren" title="Nochmal aktivieren">↺</button>` : ''}<button class="icon-btn" onclick="deleteLog('${l.id}')" aria-label="Löschen">✕</button></div>`;
   }).join('') : '<div class="empty">Noch nichts eingetragen. Jede Kleinigkeit zählt 🌱</div>';
 }
@@ -831,6 +946,11 @@ function dueDone(id) {
   else if (it.kind === 'aufgabe') completeAufgabe(it);
   else openMinutes(id);
 }
+/* Frei eingegebene Texte stehen nur in data-Attributen, nie in Klick-Befehlen */
+document.addEventListener('click', (e) => {
+  const s = e.target.closest('[data-sugg]'); if (s) return makeRoutineFrom(s.dataset.sugg);
+  const t = e.target.closest('[data-stat]'); if (t) openStatItem(t.dataset.stat);
+});
 async function makeRoutineFrom(title) {
   const it = await saveItem({ kind: 'routine', title, emoji: guessEmoji(title), remind_type: 'none', sort: 99 });
   if (it) toast(`📌 „${esc(title)}“ ist jetzt ein Knopf`);
@@ -877,7 +997,7 @@ function renderPlan() {
   const act = items.filter((i) => i.kind === 'projekt' && i.status === 'aktiv');
   const done = items.filter((i) => i.kind === 'projekt' && i.status === 'fertig').sort((a, b) => new Date(b.done_at) - new Date(a.done_at));
   $('plan-list').innerHTML = act.map((p) => {
-    const m = projMinutes(p.id), ses = logs.filter((l) => l.item_id === p.id && l.minutes).length, r = projRipe(p);
+    const m = projMinutes(p.id), ses = logs.filter((l) => l.item_id === p.id && l.minutes).length + (HITEM[p.id]?.sess || 0), r = projRipe(p);
     const steps = p.checklist || [], sd = steps.filter((x) => x.done).length;
     return `<div class="pcard"><div class="head" onclick="openItem('${p.id}')"><span class="e">${p.emoji || '🌳'}</span><div class="main"><b>${esc(p.title)}${p.private ? ' 🔒' : ''}</b><div class="meta">${fmtMin(m)}${p.target_minutes ? ' von ' + fmtMin(p.target_minutes) : ''} · ${ses} ${ses === 1 ? 'Session' : 'Sessions'}${steps.length ? ` · ${sd}/${steps.length} Etappen` : ''}</div></div><span class="fruit-dot" style="background:${fruitColor(r)}"></span></div>
     <div class="bar"><i style="width:${r * 100}%"></i></div>${describeRemind(p) || whoText(p) ? `<div class="meta">${[describeRemind(p), whoText(p)].filter(Boolean).join(' · ')}</div>` : ''}
@@ -895,12 +1015,23 @@ function weekRow(it, k, opts = {}) {
   const check = done ? (k === tk && canRedo(it) ? `<button class="check on" onclick="reactivate('${it.id}')" aria-label="Nochmal aktivieren">✓</button>` : `<span class="check on">✓</span>`) : (canCheck ? `<button class="check ${od ? 'od' : ''}" onclick="dueDone('${it.id}')"></button>` : `<span class="check" style="opacity:.35"></span>`);
   return `<div class="row ${done ? 'done-row' : ''}" data-lp="${it.id}" onclick="rowTap(event,'${it.id}')">${check}<span class="e">${it.emoji || '•'}</span><div class="main"><b class="${od ? 'od-title' : ''}">${esc(it.title)}${it.private ? ' 🔒' : ''}</b>${sub}${who}</div>${od ? `<button class="icon-btn" onclick="openQuickRemind('${it.id}')" aria-label="Verschieben">📅</button>` : time}</div>`;
 }
+/* Wochen vor dem Stichtag erst laden, wenn man hinblättert */
+let oldWeek = '';
+async function loadOldWeek(monday) {
+  if (!HIST.cut || monday >= HIST.cutDay || oldWeek === monday) return;
+  oldWeek = monday; oldLogs = [];
+  const r = await fetchAll(() => sb.from('spross_logs').select('*', { count: 'exact' }).gte('logged_at', new Date(monday + 'T00:00').toISOString()).lt('logged_at', new Date(addDays(monday, 7) + 'T00:00').toISOString()).order('logged_at', { ascending: false }).order('id'));
+  if (oldWeek !== monday) return;
+  if (r.error) { oldWeek = ''; return toast('Ältere Wochen brauchen Internet'); }
+  oldLogs = r.data.map(cleanLog); if (planKind === 'woche') renderPlan();
+}
 function renderWeek() {
   const tk = todayKey();
   const monday = addDays(tk, -(isoDow(tk) - 1) + weekOffset * 7);
   const sunday = addDays(monday, 6);
   const label = weekOffset === 0 ? 'Diese Woche' : weekOffset === 1 ? 'Nächste Woche' : weekOffset === -1 ? 'Letzte Woche' : `${fmtDay(monday, { day: '2-digit', month: '2-digit' })} – ${fmtDay(sunday, { day: '2-digit', month: '2-digit' })}`;
   let html = `<div class="wk-nav"><button class="icon-btn" onclick="weekOffset--;renderPlan()" aria-label="Vorherige Woche">‹</button><div style="text-align:center"><b>${label}</b><div class="small muted" style="font-weight:700">${fmtDay(monday, { day: 'numeric', month: 'short' })} – ${fmtDay(sunday, { day: 'numeric', month: 'short' })}</div></div><button class="icon-btn" onclick="weekOffset++;renderPlan()" aria-label="Nächste Woche">›</button></div>`;
+  loadOldWeek(monday);
   if (weekOffset !== 0) html += `<div style="text-align:center;margin-bottom:8px"><button class="wk-today-btn" onclick="weekOffset=0;renderPlan()">↩ Zu heute</button></div>`;
   const active = items.filter((i) => i.remind_type !== 'none' && i.remind_type !== 'daily' && (i.status === 'aktiv' || (i.status === 'fertig' && i.remind_type === 'once')));
   for (let n = 0; n < 7; n++) {
@@ -957,8 +1088,8 @@ function reopenId(id) { const it = items.find((i) => i.id === id); if (it) reope
 
 function renderGarten() {
   const pts = totalPoints(), st = stageOf(pts);
-  const hours = logs.reduce((s, l) => s + (l.minutes || 0), 0);
-  $('g-stats').innerHTML = `<div class="stat tap" onclick="openStats('pts')"><b>${pts}</b><small>Punkte gesamt</small></div><div class="stat tap" onclick="openStats('count')"><b>${logs.length}</b><small>Einträge</small></div><div class="stat tap" onclick="openHeat()"><b>🔥 ${streak()}</b><small>Serie · Rekord ${bestStreak()}</small></div><div class="stat tap" onclick="openStats('min')"><b>${fmtMin(hours)}</b><small>in Projekte gesteckt</small></div>`;
+  const hours = logs.reduce((s, l) => s + (l.minutes || 0), HIST.minutes);
+  $('g-stats').innerHTML = `<div class="stat tap" onclick="openStats('pts')"><b>${pts}</b><small>Punkte gesamt</small></div><div class="stat tap" onclick="openStats('count')"><b>${HIST.count + logs.length}</b><small>Einträge</small></div><div class="stat tap" onclick="openHeat()"><b>🔥 ${streak()}</b><small>Serie · Rekord ${bestStreak()}</small></div><div class="stat tap" onclick="openStats('min')"><b>${fmtMin(hours)}</b><small>in Projekte gesteckt</small></div>`;
   const days = [];
   for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); const k = dayKey(d); const ls = logs.filter((l) => dayKey(l.logged_at) === k); days.push({ k, d, n: ls.length, m: ls.reduce((s, l) => s + (l.minutes || 0), 0) }); }
   const mx = Math.max(1, ...days.map((d) => d.n)), mm = Math.max(30, ...days.map((d) => d.m));
@@ -985,32 +1116,49 @@ function groupLogs(ls) {
   }
   return Object.values(g);
 }
+/* Gruppen inklusive der vom Server gezählten älteren Einträge */
+function allGroups() {
+  const g = Object.fromEntries(groupLogs(logs).map((e) => [e.key, e]));
+  for (const h of HIST.groups) {
+    const it = h.item_id && items.find((i) => i.id === h.item_id), e = g[h.key];
+    if (e) { e.n += h.n; e.pts += h.pts; e.min += h.min; e.first = h.first; }
+    else g[h.key] = { key: h.key, title: it ? it.title : h.title, emoji: (it && it.emoji) || h.emoji || '✔️', n: h.n, pts: h.pts, min: h.min, first: h.first, last: h.last, kind: it ? it.kind : 'frei' };
+  }
+  return Object.values(g);
+}
 function openStats(mode, period) {
   if (period) statPeriod = period;
   const ls = periodLogs(statPeriod);
-  let rows = groupLogs(ls);
+  const all = statPeriod === 'all';
+  let rows = all ? allGroups() : groupLogs(ls);
   if (mode === 'min') rows = rows.filter((r) => r.min > 0);
   const val = (r) => mode === 'pts' ? r.pts : mode === 'count' ? r.n : r.min;
   rows.sort((a, b) => val(b) - val(a));
   const max = Math.max(1, ...rows.map(val));
   const fmtV = (r) => mode === 'pts' ? '+' + r.pts : mode === 'count' ? r.n + '×' : fmtMin(r.min);
-  const sumPts = ls.reduce((s, l) => s + (l.points || 0), 0);
+  const sumPts = ls.reduce((s, l) => s + (l.points || 0), all ? HIST.points : 0), cnt = ls.length + (all ? HIST.count : 0);
   const groups = {}; ls.forEach((l) => { const gname = KIND_GROUP[l.kind] || 'Alltag'; groups[gname] = (groups[gname] || 0) + (mode === 'count' ? 1 : mode === 'min' ? (l.minutes || 0) : (l.points || 0)); });
+  if (all) for (const [k, v] of Object.entries(HIST.kinds)) { const gname = KIND_GROUP[k] || 'Alltag'; groups[gname] = (groups[gname] || 0) + (mode === 'count' ? v.n : mode === 'min' ? v.min : v.pts); }
   const gtot = Object.values(groups).reduce((a, b) => a + b, 0) || 1;
   const title = { pts: 'Was hat wie viel gebracht?', count: 'Was machst du am häufigsten?', min: 'Wo steckt deine Zeit?' }[mode];
   openSheet(`<h2>${title}</h2>
   <div class="pills" style="margin:-4px 0 14px">${[['7', '7 Tage'], ['30', '30 Tage'], ['all', 'Gesamt']].map(([k, n]) => `<button class="${statPeriod === k ? 'on' : ''}" onclick="openStats('${mode}','${k}')">${n}</button>`).join('')}</div>
-  <div class="card"><div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:8px"><span>${mode === 'pts' ? sumPts + ' Punkte' : mode === 'count' ? ls.length + ' Einträge' : fmtMin(gtot === 1 && !groups.Projekte ? 0 : gtot)}</span><span class="muted small">${statPeriod === 'all' ? 'seit Beginn' : 'letzte ' + statPeriod + ' Tage'}</span></div>
+  <div class="card"><div style="display:flex;justify-content:space-between;font-weight:800;margin-bottom:8px"><span>${mode === 'pts' ? sumPts + ' Punkte' : mode === 'count' ? cnt + ' Einträge' : fmtMin(gtot === 1 && !groups.Projekte ? 0 : gtot)}</span><span class="muted small">${statPeriod === 'all' ? 'seit Beginn' : 'letzte ' + statPeriod + ' Tage'}</span></div>
   <div style="display:flex;height:12px;border-radius:9px;overflow:hidden;background:var(--card2)">${Object.entries(groups).map(([k, v]) => `<i style="width:${v / gtot * 100}%;background:${GROUP_COL[k]}"></i>`).join('')}</div>
   <div class="small" style="display:flex;gap:12px;margin-top:8px;font-weight:700;flex-wrap:wrap">${Object.entries(groups).map(([k, v]) => `<span><span style="color:${GROUP_COL[k]}">■</span> ${k} ${Math.round(v / gtot * 100)}%</span>`).join('')}</div></div>
-  <div class="card" style="padding:4px 14px">${rows.length ? rows.slice(0, 40).map((r, i) => `<div class="row" style="cursor:pointer" onclick="openStatItem(decodeURIComponent('${encodeURIComponent(r.key).replace(/'/g, '%27')}'))"><span class="e">${r.emoji}</span><div class="main"><b>${i < 3 ? ['🥇', '🥈', '🥉'][i] + ' ' : ''}${esc(r.title)}</b><div class="rank-bar" style="width:${val(r) / max * 100}%;background:${GROUP_COL[KIND_GROUP[r.kind] || 'Alltag']}"></div></div><span class="pts">${fmtV(r)}</span></div>`).join('') : '<div class="empty">In diesem Zeitraum noch nichts</div>'}</div>
+  <div class="card" style="padding:4px 14px">${rows.length ? rows.slice(0, 40).map((r, i) => `<div class="row" style="cursor:pointer" data-stat="${esc(r.key)}"><span class="e">${r.emoji}</span><div class="main"><b>${i < 3 ? ['🥇', '🥈', '🥉'][i] + ' ' : ''}${esc(r.title)}</b><div class="rank-bar" style="width:${val(r) / max * 100}%;background:${GROUP_COL[KIND_GROUP[r.kind] || 'Alltag']}"></div></div><span class="pts">${fmtV(r)}</span></div>`).join('') : '<div class="empty">In diesem Zeitraum noch nichts</div>'}</div>
   <p class="small muted" style="text-align:center">Tipp auf einen Eintrag für Details</p>`);
 }
-function openStatItem(key) {
+async function openStatItem(key) {
   const ls = logs.filter((l) => logKey(l) === key).sort((a, b) => new Date(b.logged_at) - new Date(a.logged_at));
-  if (!ls.length) return;
-  const it = items.find((i) => i.id === key), g = groupLogs(ls)[0];
-  const first = ls[ls.length - 1].logged_at, weeks = Math.max(1, (Date.now() - new Date(first)) / (7 * 864e5));
+  const it = items.find((i) => i.id === key), g = allGroups().find((x) => x.key === key), h = HIST.groups.find((x) => x.key === key);
+  if (!g) return;
+  // Verlauf bei Bedarf mit älteren Einträgen auffüllen
+  if (h?.item_id && ls.length < 20) {
+    const r = await sb.from('spross_logs').select('*').eq('item_id', h.item_id).lt('logged_at', HIST.cut).order('logged_at', { ascending: false }).limit(20);
+    if (!r.error) ls.push(...r.data.map(cleanLog));
+  }
+  const first = h ? h.first : ls[ls.length - 1].logged_at, weeks = Math.max(1, (Date.now() - new Date(first)) / (7 * 864e5));
   const isProj = g.min > 0;
   const tk = todayKey(), monday = addDays(tk, -(isoDow(tk) - 1));
   const wk = Array.from({ length: 8 }, (_, i) => { const a = addDays(monday, -7 * (7 - i)), b = addDays(a, 7); const w = ls.filter((l) => { const k = dayKey(l.logged_at); return k >= a && k < b; }); return { a, v: isProj ? w.reduce((s, l) => s + (l.minutes || 0), 0) : w.length }; });
@@ -1021,19 +1169,19 @@ function openStatItem(key) {
   <div class="stats" style="margin-bottom:12px"><div class="stat"><b>${g.n}×</b><small>erledigt</small></div><div class="stat"><b>+${g.pts}</b><small>Punkte</small></div>${isProj ? `<div class="stat"><b>${fmtMin(g.min)}</b><small>Zeit gesamt</small></div>` : ''}<div class="stat"><b>${(g.n / weeks).toFixed(1).replace('.', ',')}</b><small>pro Woche im Schnitt</small></div><div class="stat"><b style="font-size:1.1rem">${f(g.last)}</b><small>zuletzt</small></div>${!isProj ? `<div class="stat"><b style="font-size:1.1rem">${f(first)}</b><small>zum ersten Mal</small></div>` : ''}</div>
   <div class="card"><div class="small muted" style="font-weight:800;margin-bottom:8px">${isProj ? 'Minuten' : 'Anzahl'} pro Woche (letzte 8 Wochen)</div><div class="minibars">${wk.map((w) => `<div style="height:${w.v / wmax * 100}%;${isProj ? 'background:var(--sun)' : ''}" title="${w.v}"></div>`).join('')}</div><div class="small muted" style="display:flex;justify-content:space-between;margin-top:4px;font-weight:700"><span>${fmtDay(wk[0].a, { day: '2-digit', month: '2-digit' })}</span><span>diese Woche</span></div></div>
   <div class="sec-title" style="margin-top:6px">Verlauf</div>
-  <div class="card" style="padding:4px 14px">${ls.slice(0, 20).map((l) => `<div class="row"><span class="e">${l.minutes ? '⏱️' : '✓'}</span><div class="main"><b>${f(l.logged_at)}, ${hhmm(l.logged_at)}</b><small>${[l.minutes ? fmtMin(l.minutes) : '', l.note ? esc(l.note) : '', multi ? (members.find((m) => m.user_id === l.user_id)?.display_name || '') : ''].filter(Boolean).join(' · ')}</small></div><span class="pts">+${l.points}</span></div>`).join('')}</div>
+  <div class="card" style="padding:4px 14px">${ls.slice(0, 20).map((l) => `<div class="row"><span class="e">${l.minutes ? '⏱️' : '✓'}</span><div class="main"><b>${f(l.logged_at)}, ${hhmm(l.logged_at)}</b><small>${[l.minutes ? fmtMin(l.minutes) : '', l.note ? esc(l.note) : '', multi ? esc(members.find((m) => m.user_id === l.user_id)?.display_name || '') : ''].filter(Boolean).join(' · ')}</small></div><span class="pts">+${l.points}</span></div>`).join('')}</div>
   ${it ? `<button class="btn ghost block" onclick="${it.kind === 'routine' ? `editItem('${it.id}')` : `openItem('${it.id}')`}">✏️ Zum Eintrag</button>` : ''}`);
 }
 function openHeat() {
   const tk = todayKey(), start = addDays(tk, -(isoDow(tk) - 1) - 7 * 9);
-  const cnt = {}; logs.forEach((l) => { const k = dayKey(l.logged_at); cnt[k] = (cnt[k] || 0) + 1; });
+  const cnt = dayCounts();
   const mx = Math.max(1, ...Object.values(cnt));
   const cells = []; for (let k = start; k <= addDays(tk, 7 - isoDow(tk)); k = addDays(k, 1)) cells.push(k);
-  const byWd = [0, 0, 0, 0, 0, 0, 0]; logs.forEach((l) => byWd[isoDow(dayKey(l.logged_at)) - 1]++);
+  const byWd = [0, 0, 0, 0, 0, 0, 0]; Object.entries(cnt).forEach(([k, n]) => { byWd[isoDow(k) - 1] += n; });
   const best = byWd.indexOf(Math.max(...byWd));
   const activeDays = Object.keys(cnt).length;
   openSheet(`<h2>🔥 Deine Serie</h2>
-  <div class="stats" style="margin-bottom:12px"><div class="stat"><b>${streak()}</b><small>Tage am Stück</small></div><div class="stat"><b>${bestStreak()}</b><small>Rekord</small></div><div class="stat"><b>${activeDays}</b><small>aktive Tage</small></div><div class="stat"><b>${logs.length ? ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][best] : '–'}</b><small>fleißigster Tag</small></div></div>
+  <div class="stats" style="margin-bottom:12px"><div class="stat"><b>${streak()}</b><small>Tage am Stück</small></div><div class="stat"><b>${bestStreak()}</b><small>Rekord</small></div><div class="stat"><b>${activeDays}</b><small>aktive Tage</small></div><div class="stat"><b>${activeDays ? ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'][best] : '–'}</b><small>fleißigster Tag</small></div></div>
   <div class="card"><div class="heat" style="margin-bottom:6px">${WD.map((w) => `<div style="background:none;aspect-ratio:auto">${w}</div>`).join('')}</div><div class="heat">${cells.map((k) => { const n = cnt[k] || 0, a = n ? .25 + .75 * n / mx : 0; return `<div title="${fmtDay(k)}: ${n}" style="${n ? `background:rgba(79,154,69,${a.toFixed(2)});color:${a > .6 ? '#fff' : 'var(--ink)'}` : ''}${k === tk ? ';outline:2px solid var(--ink)' : ''}${k > tk ? ';opacity:.3' : ''}">${n || ''}</div>`; }).join('')}</div><p class="small muted" style="margin-top:8px">Letzte 10 Wochen · Zahl = Einträge an dem Tag</p></div>`);
 }
 
@@ -1217,7 +1365,7 @@ function renderEditor(isNew) {
   ${!isNew ? `<button class="btn danger block" id="ed-archive" style="margin-top:8px">${d.kind === 'routine' ? 'Knopf entfernen' : 'Löschen'}</button>` : ''}`);
 
   const syncSteps = () => { document.querySelectorAll('#ed-steps input').forEach((inp) => { d.checklist[+inp.dataset.i].t = inp.value; }); };
-  document.querySelectorAll('.type').forEach((b) => b.onclick = () => { d.title = $('ed-title').value; d.kind = b.dataset.k; renderEditor(true); });
+  document.querySelectorAll('.type').forEach((b) => b.onclick = () => { d.title = $('ed-title').value; syncSteps(); d.kind = b.dataset.k; renderEditor(true); });
   document.querySelectorAll('#ed-emoji button').forEach((b) => b.onclick = () => { d.emoji = d.emoji === b.textContent ? null : b.textContent; document.querySelectorAll('#ed-emoji button').forEach((x) => x.classList.toggle('on', x.textContent === d.emoji)); });
   $('ed-title').oninput = () => { d.title = $('ed-title').value; if (!d.emoji && isNew) { const g = guessEmoji(d.title); if (g !== '✔️') document.querySelectorAll('#ed-emoji button').forEach((x) => x.classList.toggle('on', x.textContent === g)); d._guess = g; } };
   if ($('ed-addstep')) $('ed-addstep').onclick = () => { syncSteps(); d.title = $('ed-title').value; d.checklist.push({ t: '', done: false }); renderEditor(isNew); const ins = document.querySelectorAll('#ed-steps input'); ins[ins.length - 1]?.focus(); };
@@ -1237,7 +1385,7 @@ function renderEditor(isNew) {
   document.querySelectorAll('#ed-rt button').forEach((b) => b.onclick = () => { d.remind_type = b.dataset.k; document.querySelectorAll('#ed-rt button').forEach((x) => x.classList.toggle('on', x === b)); rdetail(); });
   rdetail();
 
-  $('ed-save').onclick = async () => {
+  $('ed-save').onclick = () => busy($('ed-save'), 'Speichert …', async () => {
     syncSteps();
     const title = $('ed-title').value.trim(); if (!title) return toast('Gib einen Titel ein');
     const row = {
@@ -1258,7 +1406,7 @@ function renderEditor(isNew) {
       if (dup) {
         // Gibt es schon – statt Doppel einfach die Erinnerung am bestehenden setzen
         await patchItem(dup.id, { remind_type: row.remind_type, remind_time: row.remind_time, remind_days: row.remind_days, remind_date: row.remind_date, remind_every: row.remind_every, last_reminded_at: null, done_reset_at: row.remind_type === 'once' ? new Date().toISOString() : null });
-        closeSheet(); toast(`„${esc(dup.title)}“ gab es schon – Erinnerung dort gesetzt`); return;
+        closeSheet(); return toast(`„${esc(dup.title)}“ gab es schon – Erinnerung dort gesetzt`);
       }
       delete row.id; row.sort = items.length;
     }
@@ -1271,8 +1419,8 @@ function renderEditor(isNew) {
     closeSheet();
     if (saved.remind_type !== 'none' && isMine(saved) && window.Notification?.permission !== 'granted') toast('Erinnerung gespeichert – aktivier noch die Benachrichtigungen', 'Jetzt', () => enablePush(), 6000);
     else toast(isNew ? '🌱 Angelegt' + (isMine(saved) ? '' : ' für ' + esc(memberName(saved.assigned_to))) : 'Gespeichert');
-    if (isNew && saved.kind === 'projekt' && document.querySelector('nav button.on')?.dataset.v === 'plan') { planKind = 'projekt'; renderPlan(); }
-  };
+    if (isNew && saved.kind === 'projekt' && view === 'plan') { planKind = 'projekt'; renderPlan(); }
+  });
   if ($('ed-archive')) $('ed-archive').onclick = async () => {
     if (d.kind !== 'routine' && !confirm('Wirklich löschen? Die eingetragene Zeit und Punkte bleiben erhalten.')) return;
     await patchItem(d.id, { status: 'archiv' });
@@ -1385,21 +1533,42 @@ $('m-share').onclick = async () => {
   if (navigator.share) { try { await navigator.share({ title: 'Spross', text }); } catch {} }
   else { await navigator.clipboard?.writeText(text); toast('Einladung kopiert'); }
 };
-$('m-join').onclick = async () => {
+$('m-join').onclick = () => busy($('m-join'), '…', async () => {
   const code = $('m-join-code').value.trim().toUpperCase(); if (!code) return;
   if (code === HOUSE?.invite_code) return toast('Das ist euer eigener Code 😉');
   if (!confirm('Dem Haushalt beitreten? Deine bisherigen Einträge kommen mit.')) return;
   const { data, error } = await sb.rpc('spross_join_household', { p_code: code, p_name: $('m-name').value.trim() || null });
   if (error) return toast('Code nicht gefunden');
   HH = data; await loadAll(); renderAll(); renderMehr(); toast('🌱 Ihr wachst jetzt gemeinsam!');
-};
+});
 $('m-push-test').onclick = testPush;
-$('m-name-save').onclick = async () => {
+$('m-name-save').onclick = () => busy($('m-name-save'), 'Speichert …', async () => {
   const name = $('m-name').value.trim();
   const { error } = await sb.from('spross_members').update({ display_name: name }).eq('user_id', USER.id).eq('household_id', HH);
   if (error) return toast('Ging nicht'); const me = members.find((m) => m.user_id === USER.id); if (me) me.display_name = name; toast('Gespeichert');
-};
-$('m-logout').onclick = async () => { if (outbox.all().length && !confirm('Es sind noch Einträge nicht gesendet. Trotzdem abmelden?')) return; await sb.auth.signOut(); location.reload(); };
+});
+$('m-logout').onclick = () => busy($('m-logout'), 'Meldet ab …', async () => {
+  if (outbox.mine().length) await Promise.race([flushOutbox(), new Promise((r) => setTimeout(r, 4000))]);
+  if (outbox.mine().length && !confirm('Es sind noch Änderungen nicht gesendet, sie gehen beim Abmelden verloren. Trotzdem abmelden?')) return;
+  await logout();
+  location.reload();
+});
+/* Abmelden heißt: Auf diesem Gerät bleibt nichts zurück und es bekommt keine Erinnerungen mehr */
+async function logout() {
+  const max = (p, ms = 4000) => Promise.race([Promise.resolve(p).catch(() => {}), new Promise((r) => setTimeout(r, ms))]);
+  const uid = USER?.id;
+  await max((async () => {
+    const reg = await navigator.serviceWorker?.getRegistration();
+    const sub = await reg?.pushManager?.getSubscription(), ep = sub?.endpoint || localStorage.getItem('spross_ep');
+    if (ep && uid) await max(sb.from('spross_push_subs').delete().eq('endpoint', ep), 3000);
+    if (sub) await sub.unsubscribe();
+    for (const n of (await reg?.getNotifications?.()) || []) n.close();
+  })(), 8000);
+  USER = null;
+  await max(sb.auth.signOut({ scope: 'local' }));
+  HH = null; HOUSE = null; HIDDEN = 0; items = []; logs = []; members = []; oldLogs = []; setHist(null);
+  Object.keys(localStorage).filter((k) => k.startsWith('spross_') || k.startsWith(AUTH_KEY)).forEach((k) => localStorage.removeItem(k));
+}
 
 /* Klick auf eine Benachrichtigung */
 function handleNotif(itemId, act) {
@@ -1416,15 +1585,16 @@ navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.type =
 /* ---------- Navigation ---------- */
 function show(v) {
   document.querySelectorAll('.view').forEach((s) => s.classList.toggle('hidden', s.id !== 'v-' + v));
-  document.querySelectorAll('nav button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  view = v;
   $('fab').classList.toggle('hidden', v === 'mehr' || v === 'garten');
+  document.querySelectorAll('nav [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   if (v === 'mehr') renderMehr();
   window.scrollTo(0, 0);
 }
-document.querySelectorAll('nav button').forEach((b) => b.onclick = () => show(b.dataset.v));
+document.querySelectorAll('nav [data-v]').forEach((b) => b.onclick = () => show(b.dataset.v));
 document.querySelectorAll('#plan-seg button').forEach((b) => b.onclick = () => { planKind = b.dataset.k; renderPlan(); });
 $('fab').onclick = () => {
-  if (document.querySelector('nav button.on').dataset.v === 'heute') return openNew('routine');
+  if (view === 'heute') return openNew('routine');
   if (planKind === 'woche') return openDayAdd(todayKey());
   openNew(planKind === 'projekt' ? 'projekt' : 'aufgabe');
 };
@@ -1433,26 +1603,41 @@ $('freelog').onsubmit = (e) => { e.preventDefault(); const v = $('free-in').valu
 /* ---------- Start ---------- */
 async function boot() {
   $('login').classList.add('hidden'); $('app').classList.remove('hidden');
-  try { const c = JSON.parse(localStorage.getItem('spross_cache') || 'null'); if (c) { items = c.items; logs = c.logs; members = c.members; renderAll(); } } catch {}
-  const { data: hid, error } = await sb.rpc('spross_ensure_household');
-  if (error) { toast('Verbindung klappt gerade nicht'); console.error(error); return; }
-  HH = hid;
+  // Wartendes aus der Version vor dem 25.12.2026 hat noch keine Kennung
+  if (outbox.all().some((o) => !o.op)) outbox.set(outbox.all().map((o) => (o.op ? o : { ...o, op: uuid(), uid: o.row?.user_id || USER.id })));
+  let c = null; try { c = JSON.parse(localStorage.getItem(CACHE) || 'null'); } catch {}
+  // Zwischenspeicher nur nehmen, wenn er wirklich dieser Person gehört
+  if (c && c.uid === USER.id) { HH = c.hh; HOUSE = c.house; HIDDEN = c.hidden || 0; setHist(c.hist); items = c.items.map(cleanItem); logs = c.logs.map(cleanLog); members = c.members; overlay(); }
+  else localStorage.removeItem(CACHE);
+  renderAll();
+  await connect();
+  const q = new URLSearchParams(location.search);
+  if (q.get('item')) { handleNotif(q.get('item'), q.get('act')); history.replaceState(null, '', location.pathname); }
+}
+/* Mit dem Server verbinden und abgleichen. Klappt das nicht, läuft die App mit dem letzten Stand weiter. */
+let connecting = null;
+function connect(silent) { return connecting || (connecting = doConnect(silent).finally(() => { connecting = null; })); }
+async function doConnect(silent) {
+  let r; try { r = navigator.onLine ? await sb.rpc('spross_ensure_household') : { error: { message: 'offline' } }; } catch (e) { r = { error: e }; }
+  if (r.error || !r.data) {
+    console.error(r.error); renderAll();
+    if (!silent) toast(HH ? 'Kein Internet – alles wird gemerkt und später gesendet' : 'Verbindung klappt gerade nicht. Für den ersten Start brauchst du Internet.', null, null, 5000);
+    return;
+  }
+  HH = r.data;
   const pending = localStorage.getItem('spross_join');
   if (pending) {
     const j = await sb.rpc('spross_join_household', { p_code: pending, p_name: localStorage.getItem('spross_name') || null });
-    localStorage.removeItem('spross_join');
+    if (!j.error || isRejected(j.error)) localStorage.removeItem('spross_join');
     if (j.error) toast('Einladungscode passt nicht – du kannst ihn unter „Mehr“ nochmal eingeben', null, null, 6000);
     else { HH = j.data; toast('🌱 Ihr wachst jetzt gemeinsam!'); }
   }
   const nm = localStorage.getItem('spross_name');
-  if (nm) { await sb.from('spross_members').update({ display_name: nm }).eq('user_id', USER.id).is('display_name', null); localStorage.removeItem('spross_name'); }
+  if (nm) { const n = await sb.from('spross_members').update({ display_name: nm }).eq('user_id', USER.id).is('display_name', null); if (!n.error) localStorage.removeItem('spross_name'); }
   await flushOutbox();
-  await loadAll();
+  if (!(await loadAll()) && !silent) toast('Konnte nicht laden – bist du online?');
   renderAll();
-  const q = new URLSearchParams(location.search);
-  if (q.get('item')) { handleNotif(q.get('item'), q.get('act')); history.replaceState(null, '', location.pathname); }
-  // Push-Abo still auffrischen, falls schon erlaubt
-  syncPush(true);
+  syncPush(true); // Push-Abo still auffrischen, falls schon erlaubt
 }
 let regMode = false;
 function setReg(on) {
@@ -1466,7 +1651,7 @@ function setReg(on) {
 }
 $('li-toggle').onclick = () => setReg(!regMode);
 if (new URLSearchParams(location.search).get('code')) { setReg(true); $('li-code').value = new URLSearchParams(location.search).get('code'); }
-$('li-btn').onclick = async () => {
+$('li-btn').onclick = () => busy($('li-btn'), 'Einen Moment …', async () => {
   $('li-err').textContent = '';
   const email = $('li-email').value.trim(), password = $('li-pw').value;
   if (!regMode) {
@@ -1483,14 +1668,20 @@ $('li-btn').onclick = async () => {
   if (error) { $('li-err').textContent = /registered|exists/i.test(error.message) ? 'Mit dieser E-Mail gibt es schon ein Konto – melde dich an.' : 'Hat nicht geklappt: ' + error.message; return; }
   if (data.session) { USER = data.user; boot(); }
   else { setReg(false); $('li-sub').textContent = '📧 Fast geschafft! Tipp auf den Link in der Mail, dann hier anmelden.'; }
-};
-document.addEventListener('visibilitychange', async () => { if (!document.hidden && USER && HH) { syncPush(); await flushOutbox(); await loadAll(); renderAll(); } });
-window.addEventListener('online', flushOutbox);
+});
+document.addEventListener('visibilitychange', async () => { if (!document.hidden && USER) { syncPush(); await connect(true); } });
+window.addEventListener('online', () => { if (USER) connect(true); });
+setInterval(() => { if (USER && !document.hidden && navigator.onLine && outbox.mine().length) flushOutbox().then(renderWait); }, 30000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 
 (async () => {
-  const { data } = await sb.auth.getSession();
-  USER = data.session?.user || null;
+  // Die gespeicherte Anmeldung sofort nehmen. Nachfragen würde ohne Internet lange hängen, wenn sie gerade abgelaufen ist.
+  // Ist sie wirklich ungültig, meldet Supabase SIGNED_OUT und es geht zurück zur Anmeldung.
+  let user = null;
+  try { user = JSON.parse(localStorage.getItem(AUTH_KEY) || 'null')?.user || null; } catch {}
+  if (!user) { try { user = (await sb.auth.getSession()).data?.session?.user || null; } catch (e) { console.error(e); } }
+  sb.auth.onAuthStateChange?.((ev) => { if (ev === 'SIGNED_OUT' && USER) { USER = null; location.reload(); } });
+  USER = user;
   if (USER) boot(); else $('login').classList.remove('hidden');
 })();
 </script>
