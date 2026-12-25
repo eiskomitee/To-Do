@@ -31,7 +31,7 @@ html,body{background:var(--bg);color:var(--ink);font-family:'Nunito',system-ui,s
 body{min-height:100vh;padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 /* Wie eine App: Text ist nicht markierbar, sonst öffnet Chrome beim Antippen/Halten die Google-Suche */
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-input,textarea,#m-code{-webkit-user-select:text;user-select:text}
+input,textarea{-webkit-user-select:text;user-select:text}
 [data-lp]{cursor:pointer;touch-action:manipulation}
 .row[data-lp]:active{opacity:.7}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
@@ -358,7 +358,7 @@ button[disabled]{opacity:.6;pointer-events:none}
     <div class="card">
       <p class="small" style="font-weight:700;margin-bottom:8px">Euer Einladungscode</p>
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
-        <span id="m-code" class="serif" style="font-size:1.25rem;letter-spacing:.04em;flex:1"></span>
+        <span id="m-code" class="serif" title="Antippen zum Kopieren" style="cursor:pointer;font-size:1.25rem;letter-spacing:.04em;flex:1"></span>
         <button class="btn" id="m-share">Teilen</button>
       </div>
       <p class="small muted" style="margin-top:10px">Wer mitmachen will, öffnet die App, tippt auf „Konto erstellen“ und gibt diesen Code ein. Dann teilt ihr Pflanze, Knöpfe, Aufgaben und Erinnerungen.</p>
@@ -1192,6 +1192,9 @@ function openSheet(html) {
   requestAnimationFrame(() => { $('backdrop').classList.add('show'); $('sheet').classList.add('show'); });
 }
 function closeSheet() {
+  // Markierter Text im geschlossenen Fenster würde Chromes Google-Suchleiste stehen lassen
+  if ($('sheet').contains(document.activeElement)) document.activeElement.blur();
+  getSelection()?.removeAllRanges();
   $('backdrop').classList.remove('show'); $('sheet').classList.remove('show');
   setTimeout(() => $('backdrop').classList.add('hidden'), 250);
 }
@@ -1526,6 +1529,7 @@ async function renderMehr() {
   } else $('m-push-diag').textContent = '';
 }
 $('m-push-btn').onclick = enablePush;
+$('m-code').onclick = async () => { try { await navigator.clipboard.writeText(HOUSE.invite_code); toast('Code kopiert'); } catch {} };
 $('m-share').onclick = async () => {
   const code = HOUSE?.invite_code; if (!code) return;
   const url = location.origin + location.pathname + '?code=' + code;
