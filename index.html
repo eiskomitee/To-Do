@@ -1192,13 +1192,16 @@ function openSheet(html) {
   requestAnimationFrame(() => { $('backdrop').classList.add('show'); $('sheet').classList.add('show'); });
 }
 function closeSheet() {
-  // Markierter Text im geschlossenen Fenster würde Chromes Google-Suchleiste stehen lassen
   if ($('sheet').contains(document.activeElement)) document.activeElement.blur();
-  getSelection()?.removeAllRanges();
   $('backdrop').classList.remove('show'); $('sheet').classList.remove('show');
   setTimeout(() => $('backdrop').classList.add('hidden'), 250);
 }
 $('backdrop').onclick = closeSheet;
+/* Beim Verlassen eines Felds bleibt die Schreibmarke unsichtbar darin stehen. Tippt man dann auf Text, der kein Knopf ist,
+   nimmt Chrome das Wort an der Schreibmarke und zeigt dazu die Google-Suche. Deshalb räumen wir sie weg. */
+document.addEventListener('focusout', (e) => {
+  if (e.target.matches?.('input,textarea') && !e.relatedTarget?.matches?.('input,textarea')) getSelection()?.removeAllRanges();
+});
 
 function celebrate(html) { $('celebrate-box').innerHTML = html; $('celebrate').classList.add('show'); }
 function closeCelebrate() { $('celebrate').classList.remove('show'); }
