@@ -1,9 +1,10 @@
 // Spross Service Worker: App-Hülle offline + Push-Erinnerungen
 // Speichert nie Supabase-Daten, nur die Dateien der App selbst.
-const CACHE = 'spross-shell-v3';
-const FN_URL = 'https://ecxnoyrnsozvfbbgzhuu.supabase.co/functions/v1/spross-push';
+importScripts('config.js');
+const CACHE = 'spross-v10';
+const FN_URL = self.SPROSS_CONFIG.url + '/functions/v1/spross-push';
 // Alles, was die App zum Starten braucht, liegt nach der Installation auf dem Gerät
-const SHELL = ['./', 'manifest.json', 'vendor/supabase.min.js', 'vendor/fraunces-latin-opsz-normal.woff2', 'vendor/fraunces-latin-ext-opsz-normal.woff2',
+const SHELL = ['./', 'config.js', 'demo.js', 'manifest.json', 'vendor/supabase.min.js', 'vendor/fraunces-latin-opsz-normal.woff2', 'vendor/fraunces-latin-ext-opsz-normal.woff2',
   'vendor/nunito-latin-wght-normal.woff2', 'vendor/nunito-latin-ext-wght-normal.woff2', 'icon-192.png', 'icon-512.png', 'badge-96.png'];
 
 self.addEventListener('install', (e) => {
