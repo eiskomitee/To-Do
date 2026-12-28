@@ -1906,11 +1906,12 @@ function renderEditor(isNew, keep) {
   ].map(([k, e, n, s]) => `<button class="type ${d.kind === k ? 'on' : ''}" data-k="${k}"><span class="e">${e}</span><span><b>${n}</b><small>${s}</small></span></button>`).join('')}</div>` : '';
   const ph = { routine: 'z. B. Spülmaschine einräumen', aufgabe: 'z. B. Steuererklärung machen', projekt: 'z. B. Spanisch lernen' }[d.kind];
   const steps = (d.checklist || []);
-  // „Nur für mich“ kann nur, wer den Eintrag angelegt hat (sonst lehnt der Server das Speichern ab)
+  // „Privat“ kann nur, wer den Eintrag angelegt hat (sonst lehnt der Server das Speichern ab)
   const me = USER.id, own = isNew || d.user_id === me;
-  const whoOpts = [['all', '👥 Gemeinsam'], ...(assignee(d) === me ? [[me, '🙋 Für mich']] : []), ...members.filter((m) => m.user_id !== me).map((m) => [m.user_id, '👤 Für ' + esc(m.display_name || 'Partner')]), ...(own ? [['priv', '🔒 Nur für mich']] : [])];
+  const whoOpts = [['all', '👥 Gemeinsam'], ...(members.length > 1 || assignee(d) === me ? [[me, '🙋 Für mich']] : []), ...members.filter((m) => m.user_id !== me).map((m) => [m.user_id, '👤 Für ' + esc(m.display_name || 'Partner')]), ...(own ? [['priv', '🔒 Privat']] : [])];
   const whoSel = () => d.private ? 'priv' : assignee(d) || 'all';
-  const whoHint = () => { const w = whoSel(); return w === 'priv' ? 'Private Sachen und ihre Erinnerungen siehst nur du. Die Punkte zählen trotzdem für die gemeinsame Pflanze.' : w === 'all' ? 'Steht bei euch beiden unter „Heute“, und ihr werdet beide erinnert.' : w === me ? 'Steht nur bei dir unter „Heute“, und nur du wirst erinnert.' : `Steht nur bei ${memberName(w)} unter „Heute“, und nur ${memberName(w)} wird erinnert. Du siehst den Eintrag unter „Planen“.`; };
+  const oth = members.filter((m) => m.user_id !== me), others = !oth.length ? '' : ` ${oth.length > 1 ? 'Die anderen sehen' : memberName(oth[0].user_id) + ' sieht'} es unter „Planen“, auch wenn du es abhakst.`;
+  const whoHint = () => { const w = whoSel(); return w === 'priv' ? 'Das siehst nur du, auch die Erinnerung und das Abhaken. Die Punkte zählen trotzdem für die gemeinsame Pflanze.' : w === 'all' ? 'Steht bei euch beiden unter „Heute“, und ihr werdet beide erinnert.' : w === me ? `Deine Sache, aber kein Geheimnis: Steht nur bei dir unter „Heute“, und nur du wirst erinnert.${others}` : `Steht nur bei ${memberName(w)} unter „Heute“, und nur ${memberName(w)} wird erinnert. Du siehst den Eintrag unter „Planen“.`; };
   openSheet(`<h2>${isNew ? 'Neu anlegen' : 'Bearbeiten'}</h2>${typeHtml}
   <div class="field"><label>Titel</label><input type="text" id="ed-title" maxlength="80" value="${esc(d.title)}" placeholder="${ph}"></div>
   <div class="field"><label>Symbol</label><div class="emojis" id="ed-emoji">${EMOJIS.map((e) => `<button data-e="${e}" aria-label="${e}" class="${d.emoji === e ? 'on' : ''}">${e}</button>`).join('')}</div></div>
